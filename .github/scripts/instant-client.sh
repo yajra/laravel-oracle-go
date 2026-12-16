@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$RUNNER_TEMP"
+# Test each server with a matching Oracle Client.
+case "$DB_SERVER_VERSION" in
+  21c)
+    release=2124000
+    version=21.24.0.0.0dbru
+    client="$RUNNER_TEMP/instantclient_21_24"
+    basic=e384447b08e8242b80b3f225703312e66c8fd522e1450c93f774b9545744d87e
+    ;;
+  26ai)
+    release=2326100
+    version=23.26.1.0.0
+    client="$RUNNER_TEMP/instantclient_23_26"
+    basic=d6715e404a35b3a538280b78df6f7ee59da83a9d36b596218fd264051db977f3
+    ;;
+  *) echo "Unsupported Oracle version $DB_SERVER_VERSION" >&2; exit 1 ;;
+esac
+
+base="https://download.oracle.com/otn_software/linux/instantclient/$release"
+curl -fsSL --retry 3 "$base/instantclient-basic-linux.x64-$version.zip" -o basic.zip
+echo "$basic  basic.zip" | sha256sum --check
+unzip -oq basic.zip
+test -f "$client/libclntsh.so"
+
+# Ubuntu 24.04 ships libaio with the time64 suffix. OCI requests libaio.so.1.
+sudo apt-get update -qq
+sudo apt-get install -y --no-install-recommends libaio1t64
+ln -s /usr/lib/x86_64-linux-gnu/libaio.so.1t64 "$client/libaio.so.1"
+echo "OCI_LIB_DIR=$client" >> "$GITHUB_ENV"
+echo "LD_LIBRARY_PATH=$client${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"

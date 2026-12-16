@@ -2,15 +2,15 @@
 
 Use Oracle as a default or named database in [Laravel for Go v0.3.0](https://github.com/laravel/go-framework/tree/v0.3.0). The module ports the Oracle behavior of [Laravel OCI8 at 033cbd6](https://github.com/yajra/laravel-oci8/tree/033cbd6b0cb4aba11f04101544e376ceeaab7ba1). Laravel owns the connection pools, transactions and query listeners. The `oci` adapter uses [godror](https://github.com/godror/godror) and Oracle Client.
 
-## Local installation
+## Installation
 
-Use Go 1.27+, a C compiler, CGO and an Oracle Client or Instant Client library matching the architecture of your application. To use a local checkout before the first release, run these commands from a Laravel for Go application.
+Use Go 1.27+, a C compiler, CGO and an Oracle Client or Instant Client library matching the architecture of your application. From a Laravel for Go application, run
 
 ```sh
-git clone https://github.com/yajra/laravel-oracle-go.git ../laravel-oracle-go
-go mod edit -replace=go.yajrabox.com/oracle=../laravel-oracle-go
-go get go.yajrabox.com/oracle@v0.0.0
+go get go.yajrabox.com/oracle/oci@latest
 ```
+
+Until the first tag, Go selects a pseudo-version for a commit on `main`. For development, clone this repository and use the [example application](examples/laravel) with its local module replacement.
 
 Add the following imports and registrations to `bootstrap/app.go`. Preserve the application's existing drivers, packages and configuration.
 
@@ -44,6 +44,10 @@ DB_SERVER_VERSION=26ai
 ```
 
 Set `OCI_LIB_DIR` if the loader needs the Oracle Client library directory. Use `DB_DATABASE` for a SID with no service name, or `DB_TNS` for an explicit connect descriptor or TNS alias. The default compatibility level is 11g. Configure the server version you target. Set `DB_PREFIX` and `DB_SCHEMA_PREFIX` for qualified tables. Leave them empty for the DUAL example.
+
+## Run the example
+
+From the repository, run `cd examples/laravel` and copy `.env.example` to `.env`. Supply the Oracle settings above, then run `go run .`. In a second terminal, call `curl -i http://127.0.0.1:18353/api/oracle`. The server binds only to loopback. Use `go run . -port 18080` to change the port.
 
 ## Query from a handler
 
@@ -133,7 +137,13 @@ err := schema.Create(ctx, "jobs", func(t *oracle.Blueprint) {
 
 ## Verification
 
-Run `go mod tidy -diff`, `go vet ./...` and `go test -race ./...` with `GOWORK=off`. Set `ORACLE_TEST_URL` to a dedicated disposable schema and `DB_SERVER_VERSION` to the database version. The live suite targets Oracle 21c and 26ai. Give this user quota and CREATE SESSION, TABLE, VIEW, PROCEDURE, SEQUENCE and TRIGGER privileges. The Oracle Text case uses CTXAPP. Set `ORACLE_TEST_ALT_URL` to a second disposable schema for cross-schema Spatial tests. Without it the Oracle integration tests skip. The default suite reads `testdata/php.json` without PHP. To regenerate the reference, run `php testdata/reference.php /path/to/laravel-oci8/vendor/autoload.php` with Laravel 13 installed at the linked revision.
+Run `go mod tidy -diff`, `go vet ./...` and `go test -race ./...` with `GOWORK=off`. Set `ORACLE_TEST_URL` to a dedicated disposable schema and `DB_SERVER_VERSION` to the database version. The live suite targets Oracle 21c and 26ai. Give this user quota and CREATE SESSION, TABLE, VIEW, PROCEDURE, SEQUENCE and TRIGGER privileges. The Oracle Text case uses CTXAPP. Set `ORACLE_TEST_ALT_URL` to a second disposable schema for cross-schema Spatial tests. Without a primary URL the live suite skips. Without the second URL only the cross-schema test skips. Run the same Go checks in `examples/laravel` to include the HTTP application. The default suite reads `testdata/php.json` without PHP. To regenerate the reference, run `php testdata/reference.php /path/to/laravel-oci8/vendor/autoload.php` with Laravel 13 installed at the linked revision.
+
+## Maintainer releases
+
+CI checks pull requests, pushes to `main` and the exact commit selected for a release. The [Publish Go module workflow](.github/workflows/publish.yml) runs only on manual dispatch from `main`. Select an explicit first stable tag such as `v0.1.0`. Leave it blank on subsequent runs to infer a version from Conventional Commits. The workflow creates the tag after checks pass, then generates a GitHub Release. A public tag can make the module available immediately.
+
+If a tag is already public and its GitHub Release is missing, verify the tag and commit first. Run the same workflow with that tag and `sync_only` enabled to recover only the missing release. This skips CI and leaves the tag in place.
 
 ## License
 

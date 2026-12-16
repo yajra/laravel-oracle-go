@@ -1,0 +1,77 @@
+name: Publish Go module
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Stable vX.Y.Z tag (required for first release or sync, otherwise inferred)
+        type: string
+        default: ''
+      sync_only:
+        description: Create a missing GitHub Release for this existing tag only
+        type: boolean
+        default: false
+
+concurrency:
+  group: publish-go-module
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      commit: ${{ steps.plan.outputs.commit }}
+      module: ${{ steps.plan.outputs.module }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Resolve module, tag and commit
+        id: plan
+        env:
+          REQUESTED_TAG: ${{ inputs.tag }}
+          SYNC_ONLY: ${{ inputs.sync_only }}
+          GOWORK: 'off'
+        run: python3 -B .github/scripts/release.py plan >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: plan
+    if: ${{ !inputs.sync_only && needs.plan.outputs.tag != '' }}
+    uses: ./.github/workflows/ci.yml
+    with:
+      commit: ${{ needs.plan.outputs.commit }}
+
+  publish:
+    needs: [plan, check]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      needs.plan.result == 'success' && needs.plan.outputs.tag != '' &&
+      (inputs.sync_only || needs.check.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Publish the tested tag or recover its release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
+          MODULE: ${{ needs.plan.outputs.module }}
+          SYNC_ONLY: ${{ inputs.sync_only }}
+        run: python3 -B .github/scripts/release.py publish

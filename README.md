@@ -112,6 +112,25 @@ err = oracle.Call(ctx, "double_value", sql.Named("n", 20),
     sql.Named("doubled", sql.Out{Dest: &doubled}))
 ```
 
+## Login and validation
+
+For a model implementing `auth.Authenticatable`, add the following provider to `laravel.Options`. Apply Laravel's `auth.Session[models.User]{}` middleware to the web group and sign in with `auth.Attempt`. The provider looks up the account on the writer by email, ignoring case. Laravel verifies and upgrades the password hash.
+
+```go
+Users: []laravel.UserProvider{
+    laravel.Users[models.User](oracle.Users[models.User]{Table: "users", Username: "email"}),
+},
+```
+
+The provider expects a primary key named `id` (override with `Key`), a `password` hash and a nullable `remember_token`. For custom account lookup, `RetrieveByCredentials` skips keys containing “password” and returns no match for empty or password-only input. Keep field names under application control. A lookup by itself does not authenticate the user.
+
+Use `oracle.Unique` and `oracle.Exists` with Laravel's `validation/rule` package. Text comparisons ignore case and leave the pooled session unchanged. `Exists` accepts a single value or a list. A unique index on the same folded value protects against races between validation and persistence.
+
+```go
+rule.Field(&form.Email, rule.Required, rule.Email, oracle.Unique("users", "email").Ignore(user.ID))
+rule.Field(&form.Members, oracle.Exists("users", "email").Where("status", "active"))
+```
+
 ## Schema and sequences
 
 Run schema operations outside `db.Transaction`. Laravel's default migrator emits its own dialect-specific SQL for its tracking table, so call this schema service directly from an application command.

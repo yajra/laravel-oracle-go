@@ -217,6 +217,13 @@ type statement struct {
 }
 
 func (s *statement) CheckNamedValue(v *driver.NamedValue) error {
+	if lob, ok := v.Value.(lobInput); ok {
+		binder, ok := s.adapter.(interface{ BindLOB(io.Reader, bool) any })
+		if !ok {
+			return errors.New("oracle: connector does not support model LOB bindings")
+		}
+		v.Value = binder.BindLOB(lob.reader, lob.clob)
+	}
 	if checker, ok := s.Stmt.(driver.NamedValueChecker); ok {
 		return checker.CheckNamedValue(v)
 	}

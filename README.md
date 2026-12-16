@@ -132,6 +132,32 @@ err = oracle.Call(ctx, "double_value", sql.Named("n", 20),
     sql.Named("doubled", sql.Out{Dest: &doubled}))
 ```
 
+## Oracle models
+
+Use `oracle.Model[T]` for Oracle writes with Laravel model structs. It uses Laravel's field mappings, `ID` field, `TableName()` convention, application clock, hooks and events. Set `Table` to override the table name. The following example expects a documents table with a generated numeric key, a title, a BLOB and a nullable CLOB.
+
+```go
+type Document struct {
+    ID      int64
+    Title   string
+    Payload []byte  `db:",blob"`
+    Notes   *string `db:",clob"`
+}
+
+files := oracle.Model[Document]{}
+doc := Document{Title: "Invoice", Payload: data}
+if err := files.Create(ctx, &doc); err != nil {
+    return err
+}
+return files.Update(ctx, &doc, db.Values{"title": "Paid invoice"})
+```
+
+- `Create` reads back generated keys and database defaults. Use `db:"doc_id"` on the ID field for a custom key and `db:",default"` to omit a zero field on insert. For a sequence without a trigger, set `Sequence` on the model adapter. `NextValue(ctx)` uses that name or the conventional `table_key_seq`. String keys can be supplied explicitly or generated using `db:",uuid"` and `db:",ulid"`.
+- `Find(ctx, id)` returns a typed row. `Query(ctx)` selects the model's mapped columns for further filtering. `Save` writes the whole model except its key and creation time. `Update` accepts named changes, including `validation.Sometimes` form values. An omitted value leaves the column alone. Use `crypt.NewEncrypted(value)` when updating a Laravel encrypted field.
+- `Delete` permanently deletes by primary key. Hooks can veto writes. Listeners for `model.Created[T]`, `model.Updated[T]` and `model.Deleted[T]` follow Laravel's transaction rules. A rollback discards deferred listeners.
+- `db:",blob"` supports `[]byte` and `db:",clob"` supports `string` or `*string` with the godror adapter. Use a nil slice or nil pointer for SQL NULL. The adapter preserves non-nil empty LOBs.
+- Model operations use the Oracle builder. Use explicit queries for relationships and soft deletes. Laravel's built-in `model.Query` and `model.Create` continue using the framework's own SQL generators.
+
 ## Login and validation
 
 For a model implementing `auth.Authenticatable`, add the following provider to `laravel.Options`. Apply Laravel's `auth.Session[models.User]{}` middleware to the web group and sign in with `auth.Attempt`. The provider looks up the account on the writer by email, ignoring case. Laravel verifies and upgrades the password hash.

@@ -46,6 +46,10 @@ func Blob(data []byte) godror.Lob { return godror.Lob{Reader: bytes.NewReader(da
 
 type connector struct{ driver.Connector }
 
+func (connector) BindLOB(reader io.Reader, clob bool) any {
+	return godror.Lob{Reader: reader, IsClob: clob}
+}
+
 // Request locators before each execution. The default LONG conversion loses
 // the difference between an empty LOB and SQL NULL. Fetch NUMBER as decimal
 // text so maps and JSON responses retain precision, even beyond int64.

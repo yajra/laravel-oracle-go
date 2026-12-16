@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -16,6 +17,32 @@ import (
 // Values uses the framework's type. Map keys are sorted to make both the
 // SQL and the binding order deterministic, including across a batch.
 type Values = db.Values
+
+// Laravel's optional form values distinguish an omitted assignment from a
+// submitted NULL or zero. Clone only when there is something to unwrap.
+func resolveValues(row Values) Values {
+	var result Values
+	for name, value := range row {
+		optional, ok := value.(interface{ OptionalValue() (any, bool) })
+		if !ok {
+			continue
+		}
+		if result == nil {
+			result = maps.Clone(row)
+		}
+		if v := reflect.ValueOf(value); v.Kind() == reflect.Pointer && v.IsNil() {
+			delete(result, name)
+		} else if inner, present := optional.OptionalValue(); present {
+			result[name] = inner
+		} else {
+			delete(result, name)
+		}
+	}
+	if result == nil {
+		return row
+	}
+	return result
+}
 
 func bind(value any) fragment {
 	switch v := value.(type) {
@@ -49,12 +76,19 @@ func (q Query) batch(rows []Values, merge bool) ([]string, fragment, error) {
 	if err := q.target(); err != nil {
 		return nil, fragment{}, err
 	}
-	if len(rows) == 0 || len(rows[0]) == 0 {
+	if len(rows) == 0 {
 		return nil, fragment{}, errors.New("oracle: empty batch or row")
 	}
-	keys := slices.Sorted(maps.Keys(rows[0]))
+	var keys []string
 	var parts []fragment
 	for i, row := range rows {
+		row = resolveValues(row)
+		if i == 0 {
+			if len(row) == 0 {
+				return nil, fragment{}, errors.New("oracle: empty batch or row")
+			}
+			keys = slices.Sorted(maps.Keys(row))
+		}
 		if len(row) != len(keys) {
 			return nil, fragment{}, fmt.Errorf("oracle: different columns in row %d", i)
 		}
@@ -129,6 +163,7 @@ func (q Query) InsertGetID(ctx context.Context, row Values, key ...string) (int6
 	if len(key) == 1 && key[0] != "" {
 		col = key[0]
 	}
+	row = resolveValues(row)
 	if len(row) == 0 {
 		row = Values{col: db.Raw("DEFAULT")}
 	}
@@ -200,6 +235,8 @@ func (q Query) Upsert(ctx context.Context, rows []Values, unique, update []strin
 func (q Query) InsertOrIgnoreSQL(rows ...Values) (string, []any, error) {
 	var keys []string
 	if len(rows) > 0 {
+		rows = slices.Clone(rows)
+		rows[0] = resolveValues(rows[0])
 		keys = slices.Sorted(maps.Keys(rows[0]))
 	}
 	if strings.EqualFold(q.table, "cache") {
@@ -260,7 +297,7 @@ func (q Query) UpdateSQL(changes Values) (string, []any, error) {
 	if err := q.target(); err != nil {
 		return "", nil, err
 	}
-	set, err := q.assignments(changes)
+	set, err := q.assignments(resolveValues(changes))
 	if err != nil {
 		return "", nil, err
 	}
@@ -280,6 +317,10 @@ func (q Query) UpdateSQL(changes Values) (string, []any, error) {
 	return query, set.args, nil
 }
 func (q Query) Update(ctx context.Context, changes Values) (int64, error) {
+	changes = resolveValues(changes)
+	if len(changes) == 0 {
+		return 0, q.err
+	}
 	query, args, err := q.UpdateSQL(changes)
 	if err != nil {
 		return 0, err
@@ -309,7 +350,7 @@ func adjust[N db.Number](ctx context.Context, q Query, amounts map[string]N, ext
 		return 0, errors.New("oracle: specify at least one amount")
 	}
 	changes := make(Values, len(extra)+len(amounts))
-	maps.Copy(changes, extra)
+	maps.Copy(changes, resolveValues(extra))
 	for column, amount := range amounts {
 		if _, duplicate := changes[column]; duplicate {
 			return 0, errors.New("oracle: amount and extra assignment target the same column")
@@ -328,8 +369,9 @@ func (q Query) UpdateFrom(ctx context.Context, changes Values) (int64, error) {
 	if err := q.target(); err != nil {
 		return 0, err
 	}
+	changes = resolveValues(changes)
 	if len(changes) == 0 {
-		return 0, errors.New("oracle: empty update")
+		return 0, nil
 	}
 	target := quote(q.cfg.Prefix + qualifier(q.table))
 	sub := q.Select().SelectRaw(target + ".rowid as \"LARAVEL_ROWID\"")

@@ -83,6 +83,9 @@ jobs:
           --health-timeout=30s
           --health-retries=20
     env:
+      ORACLE_TEST_TOOLS: '1'
+      # The Free Lite image lacks a valid SYS.DBA_XMLSCHEMA_LEVEL_VIEW.
+      ORACLE_TEST_OWNER_DUMP: ${{ matrix.version == '21c' && '1' || '0' }}
       DB_SERVICE_NAME: ${{ matrix.service }}
       DB_SERVER_VERSION: ${{ matrix.version }}
     steps:
@@ -101,11 +104,14 @@ jobs:
         run: |
           password="Ci9$(openssl rand -hex 12)"
           alt_password="Ci9$(openssl rand -hex 12)"
+          reset_password="Ci9$(openssl rand -hex 12)"
+          echo "::add-mask::$reset_password"
           echo "::add-mask::$password"
           echo "::add-mask::$alt_password"
           echo "ORACLE_TEST_URL=oracle://oracle_ci:$password@127.0.0.1:1521/$DB_SERVICE_NAME" >> "$GITHUB_ENV"
           echo "ORACLE_TEST_ALT_URL=oracle://oracle_alt:$alt_password@127.0.0.1:1521/$DB_SERVICE_NAME" >> "$GITHUB_ENV"
 
+          echo "ORACLE_TEST_RESET_URL=oracle://oracle_reset:$reset_password@127.0.0.1:1521/$DB_SERVICE_NAME" >> "$GITHUB_ENV"
           docker exec -i -u oracle "$ORACLE_CONTAINER" sqlplus -L -s / as sysdba <<SQL
           whenever oserror exit failure
           whenever sqlerror exit failure
@@ -116,6 +122,8 @@ jobs:
           grant create session, create table, create view, create sequence, create trigger, create procedure, create type, ctxapp to oracle_ci;
           create user oracle_alt identified by "$alt_password" default tablespace ci_data quota unlimited on ci_data;
           grant create session, create table to oracle_alt;
+          create user oracle_reset identified by "$reset_password" default tablespace ci_data quota unlimited on ci_data;
+          grant create session, create table, create view, create sequence, create type, create trigger to oracle_reset;
           exit
           SQL
       - name: Test Oracle operations

@@ -94,32 +94,36 @@ func (s Schema) drop(ctx context.Context, table string, ifExists bool, columns [
 		if !own {
 			return nil
 		}
-		filter := "table_name=?"
-		args := []any{name}
-		if len(columns) > 0 {
-			filter += " and column_name in (" + placeholders(len(columns)) + ")"
-			for _, col := range columns {
-				args = append(args, strings.ToUpper(col))
-			}
+		return cleanupDrop(ctx, conn, name, columns, sequence, prefs)
+	})
+}
+
+func cleanupDrop(ctx context.Context, conn *sql.Conn, name string, columns []string, sequence string, prefs []string) error {
+	filter := "table_name=?"
+	args := []any{name}
+	if len(columns) > 0 {
+		filter += " and column_name in (" + placeholders(len(columns)) + ")"
+		for _, col := range columns {
+			args = append(args, strings.ToUpper(col))
 		}
-		// The Spatial component is optional. Qualifying MDSYS prevents a
-		// same-named application table from shadowing the public synonym.
-		_, err := conn.ExecContext(ctx, "delete from mdsys.user_sdo_geom_metadata where "+filter, args...)
-		if err != nil && ErrorCode(err) != 942 {
+	}
+	// The Spatial component is optional. Qualifying MDSYS prevents a
+	// same-named application table from shadowing the public synonym.
+	_, err := conn.ExecContext(ctx, "delete from mdsys.user_sdo_geom_metadata where "+filter, args...)
+	if err != nil && ErrorCode(err) != 942 {
+		return err
+	}
+	if sequence != "" {
+		if _, err := conn.ExecContext(ctx, "drop sequence "+sequence); err != nil && ErrorCode(err) != 2289 {
 			return err
 		}
-		if sequence != "" {
-			if _, err := conn.ExecContext(ctx, "drop sequence "+sequence); err != nil && ErrorCode(err) != 2289 {
-				return err
-			}
+	}
+	for _, pref := range prefs {
+		if _, err := conn.ExecContext(ctx, "begin ctxsys.ctx_ddl.drop_preference(?); end;", pref); err != nil {
+			return err
 		}
-		for _, pref := range prefs {
-			if _, err := conn.ExecContext(ctx, "begin ctxsys.ctx_ddl.drop_preference(?); end;", pref); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	}
+	return nil
 }
 
 func tablePreferences(ctx context.Context, conn *sql.Conn, name string) ([]string, error) {

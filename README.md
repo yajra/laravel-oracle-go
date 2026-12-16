@@ -154,9 +154,17 @@ err := schema.Create(ctx, "jobs", func(t *oracle.Blueprint) {
 - Inspect objects using `Tables`, `Views`, `Types`, `Columns`, `Indexes` and `ForeignKeys`. `CreateSQL` and `AlterSQL` return the planned statements without connecting. Each statement can commit independently. On a later failure inspect the reported step before retrying.
 - `CreateSequence`, `NextValue`, `CurrentValue` and `DropSequence` expose sequences directly. Pair NEXTVAL and CURRVAL in the same transaction to guarantee the same Oracle session.
 
+### Export and reset
+
+`oracle.From(ctx).Config().DumpSchema(ctx, path)` exports definitions for the login. Use `DumpTables(ctx, path, "jobs")` for selected tables. Both require a new filename with an extension and omit row data. `LoadSchema(ctx, path)` reads a **trusted** dump into the same owner. These optional operations use the original Oracle Client `exp` and `imp` utilities in `OCI_LIB_DIR` or on `PATH`, a TCP service name and password authentication. They open a separate connection using the first host. On Free Lite a full export may fail with ORA-65047. A table export avoids that database view.
+
+**Schema resets are destructive.** On a dedicated, unprefixed connection, `DropAllTables` purges all login-owned tables and drops non-identity sequences. It removes spatial metadata for dropped tables, preserving entries for views. `DropAllViews` and `DropAllTypes` are separate calls. Each requires the login's own schema and rejects an active transaction.
+
 ## Verification
 
-Run `go mod tidy -diff`, `go vet ./...` and `go test -race ./...` with `GOWORK=off`. Set `ORACLE_TEST_URL` to a dedicated disposable schema and `DB_SERVER_VERSION` to the database version. The live suite targets Oracle 21c and 26ai. Give this user quota and CREATE SESSION, TABLE, VIEW, PROCEDURE, SEQUENCE and TRIGGER privileges. The Oracle Text case uses CTXAPP. Set `ORACLE_TEST_ALT_URL` to a second disposable schema for cross-schema Spatial tests. Without a primary URL the live suite skips. Without the second URL only the cross-schema test skips. Run the same Go checks in `examples/laravel` to include the HTTP application. The default suite reads `testdata/php.json` without PHP. To regenerate the reference, run `php testdata/reference.php /path/to/laravel-oci8/vendor/autoload.php` with Laravel 13 installed at the linked revision.
+Run `go mod tidy -diff`, `go vet ./...` and `go test -race ./...` with `GOWORK=off`. Set `ORACLE_TEST_URL` to a dedicated disposable schema and `DB_SERVER_VERSION` to the database version. The live suite targets Oracle 21c and 26ai. Give this user quota and CREATE SESSION, TABLE, VIEW, PROCEDURE, SEQUENCE and TRIGGER privileges. The Oracle Text case uses CTXAPP. Set `ORACLE_TEST_ALT_URL` to a second disposable schema for cross-schema Spatial tests. Without a primary URL the live suite skips. Without the second URL only the cross-schema test skips. Run the same Go checks in `examples/laravel` to include the HTTP application. To exercise destructive schema resets, set `ORACLE_TEST_RESET_URL` to a **third, empty, disposable** account with the same privileges plus CREATE TYPE. The suite checks that this schema is empty before use. Set `ORACLE_TEST_TOOLS=1` for the table export test. Add `ORACLE_TEST_OWNER_DUMP=1` on a full installation with the reset account to check schema export.
+
+The default suite reads `testdata/php.json` without PHP. To regenerate the reference, run `php testdata/reference.php /path/to/laravel-oci8/vendor/autoload.php` with Laravel 13 installed at the linked revision.
 
 ## Maintainer releases
 

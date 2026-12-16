@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 
 	"go.laravel.com/db"
+	"go.laravel.com/pagination"
 	"go.yajrabox.com/oracle"
 )
 
@@ -321,6 +323,36 @@ func TestLivePaginationExpressions(t *testing.T) {
 		if err != nil || !reflect.DeepEqual(got, []oracle.Row{tc.want}) {
 			stmt, _, _ := tc.query.ToSQL()
 			t.Errorf("%s: got %v, expected %v, %v", stmt, got, tc.want, err)
+		}
+	}
+}
+
+func TestLiveInsertUsingAndSimplePages(t *testing.T) {
+	ctx := live(t)
+	if err := db.From(ctx).Pool().PingContext(ctx); err != nil {
+		t.Fatal(err)
+	}
+	c := oracle.From(ctx).Config()
+	source := object(t, ctx, "table", "(id number primary key, label varchar2(40))")
+	dest := object(t, ctx, "table", "(item_key number primary key, title varchar2(40))")
+	if err := c.Table(source).Insert(ctx, db.Values{"id": 1, "label": "one"}, db.Values{"id": 2, "label": "two"}, db.Values{"id": 3, "label": "three"}, db.Values{"id": 4, "label": "four"}); err != nil {
+		t.Fatal(err)
+	}
+	sub := c.Table(source).Select("id").SelectRaw("label || ? as title", "!").Where("id", "<", 4)
+	if n, err := c.Table(dest).InsertUsing(ctx, []string{"item_key", "title"}, sub); err != nil || n != 3 {
+		t.Fatalf("insert-select: %d, %v", n, err)
+	}
+	for _, version := range []string{"11g", "21c"} {
+		c.ServerVersion = version
+		q := c.Table(dest).Select("title").OrderBy("item_key")
+		for i, want := range [][]string{{"one!", "two!"}, {"three!"}, {}} {
+			result, err := q.SimplePaginate[string](ctx, pagination.Page{Number: i + 1, Size: 2})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(result.Items(), want) || result.HasMorePages() != (i == 0) || result.CurrentPage() != i+1 {
+				t.Fatalf("%s page %d: %v, more=%t", version, i+1, result.Items(), result.HasMorePages())
+			}
 		}
 	}
 }

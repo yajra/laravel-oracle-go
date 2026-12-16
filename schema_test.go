@@ -42,12 +42,13 @@ func TestSchemaQualifiersAndDefaults(t *testing.T) {
 		b.Unique("jobs_name", "name")
 		b.Vector("embedding", 3).Invisible()
 		b.VectorIndex("jobs_vec", "embedding")
+		b.Index("name_idx", "name").Online()
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	sql := strings.Join(ddl, "\n")
-	for _, want := range []string{"\"SALES\".\"X_JOBS\"", "generated always as identity (start with 10)", "default 'O''Brien'", "is 'user''s name'", "check (\"STATE\" in ('draft', 'closed'))", "timestamp(6) with time zone default CURRENT_TIMESTAMP", "vector(3) invisible", "organization neighbor partitions distance cosine"} {
+	for _, want := range []string{"\"SALES\".\"X_JOBS\"", "generated always as identity (start with 10)", "default 'O''Brien'", "is 'user''s name'", "check (\"STATE\" in ('draft', 'closed'))", "timestamp(6) with time zone default CURRENT_TIMESTAMP", "vector(3) invisible", "organization neighbor partitions distance cosine", `create index "NAME_IDX" on "SALES"."X_JOBS" ( "NAME" ) online`} {
 		if !strings.Contains(sql, want) {
 			t.Errorf("missing %s in %s", want, sql)
 		}

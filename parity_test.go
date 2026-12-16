@@ -25,7 +25,7 @@ func TestPHPParity(t *testing.T) {
 			c := oracle.DefaultConfig()
 			c.ServerVersion = version
 			c.Host, c.Database, c.ConnectTimeout, c.ExpireTime = "db", "xe", 8, 5
-			check := func(name, sql string, args []any, err error) {
+			check := func(name string, sql any, args []any, err error) {
 				t.Helper()
 				t.Run(name, func(t *testing.T) {
 					if err != nil {
@@ -63,6 +63,13 @@ func TestPHPParity(t *testing.T) {
 			prefixed := c
 			prefixed.Prefix = "p_"
 			queries := map[string]oracle.Query{
+				"rightJoin":       users.Select("orders.id").RightJoin("orders", "orders.user_id", "=", "users.id"),
+				"rightJoinSub":    users.Select("o.user_id").RightJoinSub(orders, "o", "o.user_id", "=", "users.id"),
+				"crossJoin":       users.Select("users.id", "orders.id as order_id").CrossJoin("orders"),
+				"moreFilters":     users.WhereNotNull("name").OrWhereIn("id", []int{7, 8}).OrWhereNotIn("id", []int{9, 10}).OrWhereRaw("score > ?", 20),
+				"orGroup":         users.WhereEq("id", 3).OrWhereGroup(func(q oracle.Query) oracle.Query { return q.WhereEq("status", "active").WhereNotNull("name") }),
+				"sharedLock":      users.WhereEq("id", 4).SharedLock(),
+				"plainUnion":      users.Select("id").Union(c.Table("staff").Select("id")),
 				"groupLimit":      users.Select("id", "name").OrderBy("id").GroupLimit(2, "team_id").Offset(1),
 				"subselect":       users.Select("id").SelectSub(score, "score").WhereEq("active", 1),
 				"betweenSub":      users.WhereBetween(score, 10, 20).OrderBy("id"),
@@ -104,6 +111,7 @@ func TestPHPParity(t *testing.T) {
 				queries["lateral"] = users.JoinLateral(orders, "o", false)
 				queries["leftLateral"] = users.JoinLateral(orders, "o", true)
 				queries["json"] = users.Select("data->name as name").WhereJSONContainsKey("data->nested->key").WhereJSONLength("data->items", ">", 1)
+				queries["notContains"] = users.WhereJSONDoesntContain("data->items", "abc")
 				queries["contains"] = users.WhereJSONContains("data->items", []string{"a", "b"})
 			}
 			if version == "23ai" || version == "26ai" {
@@ -137,6 +145,46 @@ func TestPHPParity(t *testing.T) {
 				t.Fatal(err)
 			}
 			check("ddl", ddl[0], nil, nil)
+			alter, err := c.Schema().AlterSQL("jobs", func(b *oracle.Blueprint) {
+				b.String("label", 50).Nullable()
+				b.Date("due").Nullable()
+			})
+			check("alter", alter, nil, err)
+			types, err := c.Schema().CreateSQL("people", func(b *oracle.Blueprint) {
+				b.Char("grade", 2)
+				b.String("name", 64)
+				b.NVarchar2("label", 30)
+				b.Text("bio")
+				b.UUID("person_id")
+				b.ULID("ticket")
+				b.IPAddress("address")
+				b.MACAddress("mac")
+				b.BigInteger("bigval")
+				b.Integer("countval")
+				b.MediumInteger("midval")
+				b.SmallInteger("smallval")
+				b.TinyInteger("tinyval")
+				b.Float("fraction", 24)
+				b.Double("amount")
+				b.Decimal("price", 10, 2)
+				b.Boolean("active").Default(true)
+				b.Year("period").UseCurrent()
+				b.Date("started").UseCurrent()
+				b.DateTime("logged").UseCurrent()
+				b.Time("wake")
+				b.TimestampTZ("utc", 6).Nullable()
+				b.Timestamps()
+				b.SoftDeletes()
+			})
+			if err != nil || len(types) != 1 {
+				t.Fatalf("column types: %v, %v", types, err)
+			}
+			check("columnTypes", types[0], nil, nil)
+			temp, err := c.Schema().CreateSQL("jobs", func(b *oracle.Blueprint) { b.Temporary(); b.Integer("id") })
+			if err != nil || len(temp) != 1 {
+				t.Fatalf("temporary: %v, %v", temp, err)
+			}
+			check("temporary", temp[0], nil, nil)
 			if len(cases) != 0 {
 				t.Errorf("untested PHP cases: %v", cases)
 			}

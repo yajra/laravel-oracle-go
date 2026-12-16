@@ -23,6 +23,13 @@ foreach (['11g', '12c', '12cR2', '19c', '21c', '23ai', '26ai'] as $v) {
     $orders = $db->table('orders')->select('user_id')->where('status', 'open');
     $score = $db->table('scores')->select('score')->whereColumn('user_id', 'users.id')->where('status', 'published');
     $queries = [
+        'rightJoin' => $db->table('users')->select('orders.id')->rightJoin('orders', 'orders.user_id', '=', 'users.id'),
+        'rightJoinSub' => $db->table('users')->select('o.user_id')->rightJoinSub($orders, 'o', 'o.user_id', '=', 'users.id'),
+        'crossJoin' => $db->table('users')->select('users.id', 'orders.id as order_id')->crossJoin('orders'),
+        'moreFilters' => $db->table('users')->whereNotNull('name')->orWhereIn('id', [7, 8])->orWhereNotIn('id', [9, 10])->orWhereRaw('score > ?', [20]),
+        'orGroup' => $db->table('users')->where('id', 3)->orWhere(fn ($q) => $q->where('status', 'active')->whereNotNull('name')),
+        'sharedLock' => $db->table('users')->where('id', 4)->sharedLock(),
+        'plainUnion' => $db->table('users')->select('id')->union($db->table('staff')->select('id')),
         'groupLimit' => $db->table('users')->select('id', 'name')->orderBy('id')->groupLimit(2, 'team_id')->offset(1),
         'subselect' => $db->table('users')->select('id')->selectSub($score, 'score')->where('active', 1),
         'betweenSub' => $db->table('users')->whereBetween($score, [10, 20])->orderBy('id'),
@@ -64,6 +71,7 @@ foreach (['11g', '12c', '12cR2', '19c', '21c', '23ai', '26ai'] as $v) {
         $queries['lateral'] = $db->table('users')->joinLateral($orders, 'o');
         $queries['leftLateral'] = $db->table('users')->leftJoinLateral($orders, 'o');
         $queries['json'] = $db->table('users')->select('data->name as name')->whereJsonContainsKey('data->nested->key')->whereJsonLength('data->items', '>', 1);
+        $queries['notContains'] = $db->table('users')->whereJsonDoesntContain('data->items', 'abc');
         $queries['contains'] = $db->table('users')->whereJsonContains('data->items', ['a', 'b']);
     }
     if ((int) $v >= 23) {
@@ -89,6 +97,45 @@ foreach (['11g', '12c', '12cR2', '19c', '21c', '23ai', '26ai'] as $v) {
         $t->binary('payload')->nullable();
     });
     $cases[$v]['ddl'] = [$b->toSql()[0], []];
+    $alter = new OracleBlueprint($db, 'jobs', function (Blueprint $t) {
+        $t->string('label', 50)->nullable();
+        $t->date('due')->nullable();
+    });
+    $cases[$v]['alter'] = [$alter->toSql(), []];
+    $types = new OracleBlueprint($db, 'people', function (Blueprint $t) {
+        $t->create();
+        $t->char('grade', 2);
+        $t->string('name', 64);
+        $t->nvarchar2('label', 30);
+        $t->text('bio');
+        $t->uuid('person_id');
+        $t->ulid('ticket');
+        $t->ipAddress('address');
+        $t->macAddress('mac');
+        $t->bigInteger('bigval');
+        $t->integer('countval');
+        $t->mediumInteger('midval');
+        $t->smallInteger('smallval');
+        $t->tinyInteger('tinyval');
+        $t->float('fraction', 24);
+        $t->double('amount');
+        $t->decimal('price', 10, 2);
+        $t->boolean('active')->default(true);
+        $t->year('period')->useCurrent();
+        $t->date('started')->useCurrent();
+        $t->dateTime('logged')->useCurrent();
+        $t->time('wake');
+        $t->timestampTz('utc', 6)->nullable();
+        $t->timestamps();
+        $t->softDeletes();
+    });
+    $cases[$v]['columnTypes'] = [$types->toSql()[0], []];
+    $tmp = new OracleBlueprint($db, 'jobs', function (Blueprint $t) {
+        $t->create();
+        $t->temporary();
+        $t->integer('id');
+    });
+    $cases[$v]['temporary'] = [$tmp->toSql()[0], []];
     if ((int) $v >= 19) {
         $cases[$v]['jsonUpdate'] = [$grammar->compileUpdate($db->table('jobs')->where('id', 7), ['settings->theme' => true]), ['true', 7]];
     }

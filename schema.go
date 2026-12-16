@@ -136,13 +136,19 @@ func (s Schema) compile(name string, define func(*Blueprint), create bool) ([]st
 	if len(cols) == 0 {
 		return extra, nil
 	}
-	prefix, suffix := "alter table "+table+" add", ""
-	if create {
-		prefix = "create table " + table
-		if b.temporary {
-			prefix = "create global temporary table " + table
-			suffix = " on commit preserve rows"
+	if !create {
+		// Laravel issues one ADD per column. Oracle commits each statement,
+		// so retaining these boundaries matters if a later addition fails.
+		statements := make([]string, 0, len(cols)+len(extra))
+		for _, column := range cols {
+			statements = append(statements, "alter table "+table+" add ( "+column+" )")
 		}
+		return append(statements, extra...), nil
+	}
+	prefix, suffix := "create table "+table, ""
+	if b.temporary {
+		prefix = "create global temporary table " + table
+		suffix = " on commit preserve rows"
 	}
 	return append([]string{prefix + " ( " + strings.Join(cols, ", ") + " )" + suffix}, extra...), nil
 }

@@ -183,6 +183,11 @@ func TestLiveJSON(t *testing.T) {
 				t.Fatal(err)
 			}
 			got, err := q.WhereJSONContainsKey("options->theme").WhereJSONLength("options->tags", "=", 2).WhereJSONContains("options->tags", []string{"alpha", "beta"}).WhereEq("options->enabled", true).Select("options->theme as theme").First[string](ctx)
+			for term, want := range map[string]bool{"beta": false, "gamma": true} {
+				if ok, err := q.WhereJSONDoesntContain("options->tags", term).Exists(ctx); err != nil || ok != want {
+					t.Fatalf("negative JSON match %q: %t, %v", term, ok, err)
+				}
+			}
 			if err != nil || got != "dark" {
 				t.Fatalf("JSON %q: %v", got, err)
 			}
@@ -552,5 +557,114 @@ func TestLiveTruncateCascade(t *testing.T) {
 		if n, err := c.Table(name).Count(ctx); n != 0 || err != nil {
 			t.Fatalf("%s: %d, %v", name, n, err)
 		}
+	}
+}
+
+func TestLiveSchemaChanges(t *testing.T) {
+	ctx := live(t)
+	s := oracle.From(ctx).Schema()
+	source := table(t, ctx, s, func(b *oracle.Blueprint) {
+		b.Comment("first table's comment")
+		b.Integer("id")
+		b.Primary("", "id")
+	})
+	err := s.Alter(ctx, source, func(b *oracle.Blueprint) {
+		b.String("added", 32).Nullable()
+		b.Integer("id")
+		b.String("skipped", 32).Nullable()
+	})
+	if oracle.ErrorCode(err) != 1430 || !strings.Contains(err.Error(), "statement 2 of 3") {
+		t.Fatalf("duplicate column: %v", err)
+	}
+	for col, want := range map[string]bool{"added": true, "skipped": false} {
+		if ok, err := s.HasColumn(ctx, source, col); err != nil || ok != want {
+			t.Fatalf("%s after partial DDL: %v %v", col, ok, err)
+		}
+	}
+	destination, idx, renamed, key := uniqueName(), uniqueName(), uniqueName(), uniqueName()
+	if err := s.Rename(ctx, source, destination); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := s.DropIfExists(ctx, destination); err != nil {
+			t.Error(err)
+		}
+	}()
+	if err := s.Alter(ctx, destination, func(b *oracle.Blueprint) {
+		b.Date("event_date").UseCurrent()
+		b.Real("score").Nullable()
+		b.Index(idx, "event_date")
+		b.Unique(key, "added")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RenameIndex(ctx, idx, renamed); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DropIndex(ctx, renamed); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DropConstraint(ctx, destination, key); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DropPrimary(ctx, destination); err != nil {
+		t.Fatal(err)
+	}
+	if keys, err := s.Indexes(ctx, destination); err != nil || len(keys) > 0 {
+		t.Fatalf("leftover indexes: %v, %v", keys, err)
+	}
+}
+
+func TestLiveDeferredForeignKey(t *testing.T) {
+	ctx := live(t)
+	c := oracle.From(ctx)
+	s := c.Schema()
+	parent := table(t, ctx, s, func(b *oracle.Blueprint) { b.Integer("id"); b.Primary("", "id") })
+	child := table(t, ctx, s, func(b *oracle.Blueprint) {
+		b.Integer("parent_id").Nullable()
+		b.Foreign("", "parent_id", parent, "id").NullOnDelete().Deferrable(true).NotValid()
+	})
+	if err := db.Transaction(ctx, func(tx context.Context) error {
+		if err := c.Table(child).Insert(tx, db.Values{"parent_id": 22}); err != nil {
+			return err
+		}
+		return c.Table(parent).Insert(tx, db.Values{"id": 22})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Table(parent).WhereEq("id", 22).Delete(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := c.Table(child).WhereNull("parent_id").Count(ctx); err != nil || n != 1 {
+		t.Fatalf("null on delete: %d, %v", n, err)
+	}
+}
+
+func TestLiveExplicitTextDrop(t *testing.T) {
+	ctx := live(t)
+	if n, err := db.SelectOne[int](ctx, "select count(*) from session_roles where role='CTXAPP'"); err != nil || n == 0 {
+		t.Skip("multi-column Oracle Text requires CTXAPP")
+	}
+	s := oracle.From(ctx).Schema()
+	index := uniqueName()
+	name := table(t, ctx, s, func(b *oracle.Blueprint) {
+		b.String("subject", 50)
+		b.Text("body")
+		b.FullText(index, "subject", "body")
+	})
+	if err := s.DropFullText(ctx, index, 2); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := db.SelectOne[int](ctx, "select count(*) from ctxsys.ctx_user_preferences where pre_name=?", index+"_PREFERENCE"); err != nil || n != 0 {
+		t.Fatalf("leftover preference: %d %v", n, err)
+	}
+	if keys, err := s.Indexes(ctx, name); err != nil || len(keys) != 0 {
+		t.Fatalf("indexes after drop: %v %v", keys, err)
+	}
+	if err := s.Alter(ctx, name, func(b *oracle.Blueprint) { b.FullText(index, "body") }); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DropFullText(ctx, index, 1); err != nil {
+		t.Fatal(err)
 	}
 }

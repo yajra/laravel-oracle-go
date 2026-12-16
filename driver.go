@@ -117,7 +117,8 @@ func (c connector) Connect(ctx context.Context) (driver.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	w := &connection{Conn: conn}
+	adapter, _ := c.Connector.(rowAdapter)
+	w := &connection{Conn: conn, adapter: adapter}
 	// godror supports ConnPrepareContext but not ExecerContext. Prepare
 	// explicitly so Init works for both kinds of connector.
 	for i, query := range c.init {
@@ -137,7 +138,18 @@ func (c connector) Connect(ctx context.Context) (driver.Conn, error) {
 	return w, nil
 }
 
-type connection struct{ driver.Conn }
+// A connector can opt in to preserving database values when its native
+// driver collapses NULL and zero-length LOBs. Custom connectors without
+// this interface keep their own database/sql conversions.
+type rowAdapter interface {
+	PrepareRows(driver.NamedValueChecker) error
+	DecodeRow([]driver.Value) error
+}
+
+type connection struct {
+	driver.Conn
+	adapter rowAdapter
+}
 
 func (c *connection) Ping(ctx context.Context) error {
 	if p, ok := c.Conn.(driver.Pinger); ok {
@@ -195,12 +207,13 @@ func (c *connection) PrepareContext(ctx context.Context, query string) (driver.S
 	if err != nil {
 		return nil, err
 	}
-	return &statement{Stmt: st, conn: c.Conn}, nil
+	return &statement{Stmt: st, conn: c.Conn, adapter: c.adapter}, nil
 }
 
 type statement struct {
 	driver.Stmt
-	conn driver.Conn
+	conn    driver.Conn
+	adapter rowAdapter
 }
 
 func (s *statement) CheckNamedValue(v *driver.NamedValue) error {
@@ -227,7 +240,33 @@ func (s *statement) ExecContext(ctx context.Context, args []driver.NamedValue) (
 		return nil, err
 	}
 	if st, ok := s.Stmt.(driver.StmtExecContext); ok {
-		return st.ExecContext(ctx, args)
+		// Stored procedures can return a SYS_REFCURSOR rather than a
+		// regular result set. Its rows need the same conversions.
+		var cursors []*driver.Rows
+		if s.adapter != nil {
+			for _, arg := range args {
+				if out, ok := arg.Value.(sql.Out); ok {
+					if dest, ok := out.Dest.(*driver.Rows); ok && dest != nil {
+						cursors = append(cursors, dest)
+					}
+				}
+			}
+		}
+		if len(cursors) == 0 {
+			return st.ExecContext(ctx, args)
+		}
+		if err := s.adapter.PrepareRows(s); err != nil {
+			return nil, err
+		}
+		res, err := st.ExecContext(ctx, args)
+		if err == nil {
+			for _, dest := range cursors {
+				if *dest != nil {
+					*dest = &lowerRows{Rows: *dest, adapter: s.adapter}
+				}
+			}
+		}
+		return res, err
 	}
 	values, err := positional(args)
 	if err != nil {
@@ -238,6 +277,11 @@ func (s *statement) ExecContext(ctx context.Context, args []driver.NamedValue) (
 func (s *statement) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if s.adapter != nil {
+		if err := s.adapter.PrepareRows(s); err != nil {
+			return nil, err
+		}
 	}
 	var rows driver.Rows
 	var err error
@@ -253,15 +297,48 @@ func (s *statement) QueryContext(ctx context.Context, args []driver.NamedValue) 
 	if err != nil {
 		return nil, err
 	}
-	return &lowerRows{rows}, nil
+	r := &lowerRows{Rows: rows, adapter: s.adapter}
+	if helper, _ := ctx.Value(helperKey{}).(helperColumn); helper != noHelper {
+		r.scratch = make([]driver.Value, len(rows.Columns()))
+		if helper == firstRowNumber {
+			r.start = 1
+		}
+	}
+	return r, nil
 }
 
 // PHP uses PDO::CASE_LOWER and Laravel's Go struct scanner matches labels
 // exactly. Keep driver metadata and multiple result sets available.
-type lowerRows struct{ driver.Rows }
+type lowerRows struct {
+	driver.Rows
+	adapter rowAdapter
+	scratch []driver.Value
+	start   int
+}
+
+func (r *lowerRows) Next(dst []driver.Value) error {
+	row := dst
+	if r.scratch != nil {
+		row = r.scratch
+	}
+	if err := r.Rows.Next(row); err != nil {
+		return err
+	}
+	if r.scratch != nil {
+		copy(dst, row[r.start:])
+	}
+	if r.adapter != nil {
+		return r.adapter.DecodeRow(dst)
+	}
+	return nil
+}
 
 func (r *lowerRows) Columns() []string {
-	cols := slices.Clone(r.Rows.Columns())
+	cols := r.Rows.Columns()
+	if r.scratch != nil {
+		cols = cols[r.start : r.start+len(cols)-1]
+	}
+	cols = slices.Clone(cols)
 	for i, col := range cols {
 		cols[i] = strings.ToLower(col)
 	}
@@ -269,31 +346,31 @@ func (r *lowerRows) Columns() []string {
 }
 func (r *lowerRows) ColumnTypeDatabaseTypeName(i int) string {
 	if x, ok := r.Rows.(driver.RowsColumnTypeDatabaseTypeName); ok {
-		return x.ColumnTypeDatabaseTypeName(i)
+		return x.ColumnTypeDatabaseTypeName(i + r.start)
 	}
 	return ""
 }
 func (r *lowerRows) ColumnTypeScanType(i int) reflect.Type {
 	if x, ok := r.Rows.(driver.RowsColumnTypeScanType); ok {
-		return x.ColumnTypeScanType(i)
+		return x.ColumnTypeScanType(i + r.start)
 	}
 	return reflect.TypeFor[any]()
 }
 func (r *lowerRows) ColumnTypeLength(i int) (int64, bool) {
 	if x, ok := r.Rows.(driver.RowsColumnTypeLength); ok {
-		return x.ColumnTypeLength(i)
+		return x.ColumnTypeLength(i + r.start)
 	}
 	return 0, false
 }
 func (r *lowerRows) ColumnTypeNullable(i int) (bool, bool) {
 	if x, ok := r.Rows.(driver.RowsColumnTypeNullable); ok {
-		return x.ColumnTypeNullable(i)
+		return x.ColumnTypeNullable(i + r.start)
 	}
 	return false, false
 }
 func (r *lowerRows) ColumnTypePrecisionScale(i int) (int64, int64, bool) {
 	if x, ok := r.Rows.(driver.RowsColumnTypePrecisionScale); ok {
-		return x.ColumnTypePrecisionScale(i)
+		return x.ColumnTypePrecisionScale(i + r.start)
 	}
 	return 0, 0, false
 }

@@ -336,9 +336,24 @@ func (q Query) outerColumns() string {
 	return strings.Join(cols, ", ")
 }
 
-func (q Query) pageSQL(sql string, union bool) string {
+// Pagination can add an extra column to a wildcard projection. Keep its
+// position with the compiled statement so a real RN alias is never removed.
+type helperColumn uint8
+
+const (
+	noHelper helperColumn = iota
+	firstRowNumber
+	lastGroupNumber
+)
+
+type selectPlan struct {
+	fragment
+	helper helperColumn
+}
+
+func (q Query) pageSQL(sql string, union bool) (string, helperColumn) {
 	if q.limit == nil && q.offset == nil {
-		return sql
+		return sql, noHelper
 	}
 	offset := 0
 	if q.offset != nil {
@@ -352,25 +367,35 @@ func (q Query) pageSQL(sql string, union bool) string {
 		if q.limit != nil {
 			sql += fmt.Sprintf(" fetch next %d rows only", *q.limit)
 		}
-		return sql
+		return sql, noHelper
 	}
 	if q.limit != nil && *q.limit == 1 && (q.offset == nil || (union && offset == 0)) {
-		return "select * from (" + sql + ") where rownum = 1"
+		return "select * from (" + sql + ") where rownum = 1", noHelper
 	}
 	constraint := fmt.Sprintf(">= %d", uint(offset)+1)
 	if q.limit != nil {
 		constraint = fmt.Sprintf("between %d and %d", uint(offset)+1, uint(offset)+uint(*q.limit))
 	}
-	return "select " + q.outerColumns() + " from ( select rownum AS \"rn\", t1.* from (" + sql + ") t1 ) t2 where t2.\"rn\" " + constraint
+	columns := q.outerColumns()
+	helper := noHelper
+	if columns == "t2.*" {
+		helper = firstRowNumber
+	}
+	return "select " + columns + " from ( select rownum AS \"rn\", t1.* from (" + sql + ") t1 ) t2 where t2.\"rn\" " + constraint, helper
 }
 
 // ToSQL returns the PHP-style SQL and ordered binds before driver rebinding.
 func (q Query) ToSQL() (string, []any, error) {
+	stmt, err := q.compileSelect()
+	return stmt.sql, stmt.args, err
+}
+
+func (q Query) compileSelect() (selectPlan, error) {
 	if q.err != nil {
-		return "", nil, q.err
+		return selectPlan{}, q.err
 	}
 	if q.source.sql == "" {
-		return "", nil, errors.New("oracle: missing table")
+		return selectPlan{}, errors.New("oracle: missing table")
 	}
 	var cols []fragment
 	for _, p := range q.columns {
@@ -382,7 +407,7 @@ func (q Query) ToSQL() (string, []any, error) {
 	order := combine(q.orders, ", ")
 	if q.partition != "" {
 		if len(q.unions) > 0 || q.lock != "" {
-			return "", nil, errors.New("oracle: group limit cannot be combined with unions or row locks")
+			return selectPlan{}, errors.New("oracle: group limit cannot be combined with unions or row locks")
 		}
 		if len(cols) == 1 && cols[0].sql == "*" {
 			cols[0] = expr(quote(q.cfg.Prefix+qualifier(q.table)) + ".*")
@@ -402,7 +427,7 @@ func (q Query) ToSQL() (string, []any, error) {
 		parts = append(parts, expr("having"), combine(q.havings, " and "))
 	}
 	if q.err != nil {
-		return "", nil, q.err
+		return selectPlan{}, q.err
 	}
 	union := len(q.unions) > 0
 	if union {
@@ -413,22 +438,23 @@ func (q Query) ToSQL() (string, []any, error) {
 	if order.sql != "" {
 		parts = append(parts, expr("order by"), order)
 	}
-	stmt := combine(parts, " ")
+	stmt := selectPlan{fragment: combine(parts, " ")}
 	if q.partition != "" {
 		offset := 0
 		if q.offset != nil {
 			offset = *q.offset
 		}
+		stmt.helper = lastGroupNumber
 		stmt.sql = fmt.Sprintf("select * from (%s) \"LARAVEL_TABLE\" where \"LARAVEL_ROW\" <= %d", stmt.sql, uint(*q.limit)+uint(offset))
 		if q.offset != nil {
 			stmt.sql += fmt.Sprintf(" and \"LARAVEL_ROW\" > %d", offset)
 		}
 		stmt.sql += " order by \"LARAVEL_ROW\""
 	} else {
-		stmt.sql = q.pageSQL(stmt.sql, union)
+		stmt.sql, stmt.helper = q.pageSQL(stmt.sql, union)
 	}
 	if q.lock != "" {
 		stmt.sql += " " + q.lock
 	}
-	return stmt.sql, stmt.args, nil
+	return stmt, nil
 }

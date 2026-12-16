@@ -22,9 +22,18 @@ func database(ctx context.Context) (*db.DB, error) {
 	return conn, nil
 }
 
+type helperKey struct{}
+
+func (p selectPlan) context(ctx context.Context) context.Context {
+	if p.helper != noHelper {
+		return context.WithValue(ctx, helperKey{}, p.helper)
+	}
+	return ctx
+}
+
 // Get scans all results into structs (using db tags) or scalar values.
 func (q Query) Get[T any](ctx context.Context) ([]T, error) {
-	sql, args, err := q.ToSQL()
+	stmt, err := q.compileSelect()
 	if err != nil {
 		return nil, err
 	}
@@ -32,12 +41,12 @@ func (q Query) Get[T any](ctx context.Context) ([]T, error) {
 	if err != nil {
 		return nil, err
 	}
-	return conn.Select[T](ctx, sql, args...)
+	return conn.Select[T](stmt.context(ctx), stmt.sql, stmt.args...)
 }
 
 func (q Query) First[T any](ctx context.Context) (T, error) {
 	var zero T
-	sql, args, err := q.Limit(1).ToSQL()
+	stmt, err := q.Limit(1).compileSelect()
 	if err != nil {
 		return zero, err
 	}
@@ -45,7 +54,7 @@ func (q Query) First[T any](ctx context.Context) (T, error) {
 	if err != nil {
 		return zero, err
 	}
-	return conn.SelectOne[T](ctx, sql, args...)
+	return conn.SelectOne[T](stmt.context(ctx), stmt.sql, stmt.args...)
 }
 func (q Query) Find[T any](ctx context.Context, id any) (T, error) {
 	return q.WhereEq("id", id).First[T](ctx)
@@ -70,9 +79,15 @@ func (q Query) Count(ctx context.Context) (int, error) {
 	return conn.SelectOne[int](ctx, "select count(*) from ("+sql+")", args...)
 }
 func (q Query) Exists(ctx context.Context) (bool, error) {
-	q.orders = nil
 	q.lock = ""
-	q = q.Select().SelectRaw("1").WhereRaw("rownum = 1")
+	if q.partition == "" && q.limit == nil && q.offset == nil {
+		q.orders = nil
+	}
+	// Projecting 1 into just the left side changes UNION column types.
+	// Keep the whole query intact when grouping or pagination affects it.
+	if len(q.unions) == 0 && !q.distinct && len(q.groups) == 0 && len(q.havings) == 0 && q.partition == "" && q.offset == nil {
+		q = q.Select().SelectRaw("1")
+	}
 	sql, args, err := q.ToSQL()
 	if err != nil {
 		return false, err
@@ -81,7 +96,7 @@ func (q Query) Exists(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	n, err := conn.SelectOne[int](ctx, "select case when exists ("+sql+") then 1 else 0 end from dual", args...)
+	n, err := conn.SelectOne[int](ctx, "select case when exists (select 1 from ("+sql+")) then 1 else 0 end from dual", args...)
 	return n == 1, err
 }
 
@@ -149,7 +164,7 @@ func scanRows(rows *sql.Rows, yield func(Row, error) bool) {
 // results so callers can safely issue another operation from the loop.
 func (q Query) Cursor(ctx context.Context) iter.Seq2[Row, error] {
 	return func(yield func(Row, error) bool) {
-		sql, args, err := q.ToSQL()
+		stmt, err := q.compileSelect()
 		if err != nil {
 			yield(nil, err)
 			return
@@ -159,7 +174,7 @@ func (q Query) Cursor(ctx context.Context) iter.Seq2[Row, error] {
 			yield(nil, err)
 			return
 		}
-		rows, err := conn.QueryContext(ctx, sql, args...)
+		rows, err := conn.QueryContext(stmt.context(ctx), stmt.sql, stmt.args...)
 		if err != nil {
 			yield(nil, err)
 			return

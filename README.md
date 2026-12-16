@@ -101,7 +101,7 @@ err := db.Transaction(ctx, func(tx context.Context) error {
 
 - `Insert` accepts multiple rows with matching keys. `InsertGetID` uses `RETURNING INTO`. `Upsert` uses `MERGE` and excludes match keys from updates. `InsertOrIgnore` matches all columns except for the cache table, where it matches the key.
 - `Update` accepts bound values, `db.Raw` expressions and a single JSON path per column on servers supporting JSON_TRANSFORM. Use `UpdateFrom` to copy values from joined rows. `Delete` and `Update` act on every matching row. A non-joined mutation ignores limit and offset.
-- Bind a new `oci.Clob(text)` or `oci.Blob(data)` per write. Read into strings or byte slices. Use `Cursor(ctx)` to iterate rows with lowercase field names or `Get[T](ctx)` for typed results.
+- Bind a new `oci.Clob(text)` or `oci.Blob(data)` per write. Read into strings or byte slices. Use `Cursor(ctx)` to iterate rows with lowercase field names or `Get[T](ctx)` for typed results. The adapter keeps Oracle NUMBER values as decimal text in untyped rows. Typed results scan to the requested type. SQL NULL stays nil, including empty VARCHAR2 strings. Empty CLOBs and BLOBs remain an empty string and a non-nil empty byte slice. Use pointers or `sql.Null*` to scan nullable fields.
 - For stored routines, supply `database/sql` named binds in declaration order. `oracle.CallCursor` appends a SYS_REFCURSOR output and returns the materialized rows. Function results and procedure outputs are typed.
 
 ```go

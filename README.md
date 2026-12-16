@@ -108,9 +108,32 @@ err = oracle.Call(ctx, "double_value", sql.Named("n", 20),
     sql.Named("doubled", sql.Out{Dest: &doubled}))
 ```
 
+## Schema and sequences
+
+Run schema operations outside `db.Transaction`. Laravel's default migrator emits its own dialect-specific SQL for its tracking table, so call this schema service directly from an application command.
+
+```go
+schema := oracle.From(ctx).Schema()
+err := schema.Create(ctx, "jobs", func(t *oracle.Blueprint) {
+    t.ID()
+    t.String("name", 80)
+    t.Integer("hits").Default(0)
+    t.JSON("settings").Nullable()
+    t.Binary("payload").Nullable()
+    t.Timestamps()
+    t.Unique("", "name")
+})
+```
+
+- `ID` uses a sequence and trigger on 11g and an identity on 12c+. The default object name limit is 30 bytes. Set `ORA_MAX_NAME_LEN=128` on servers supporting long identifiers. Multi-column names with more than two columns use a stable hash suffix.
+- `JSON` creates a CLOB on 11g, a checked CLOB from 12c through 19c, and native JSON from 21c. Use `options->theme` selectors or `json_serialize(options returning clob)` for text results. `Vector` and `VectorIndex` require 23ai or newer and use cosine distance.
+- `Geometry`, `Geography` and `SpatialIndex` use Oracle Spatial. Only the owner can register metadata. A subsequent index preserves existing SRID and bounds. `Drop`, `DropIfExists` and `DropColumns` remove the owner's corresponding entries after successful DDL. Select scalar spatial attributes or convert them to WKT.
+- Inspect objects using `Tables`, `Views`, `Types`, `Columns`, `Indexes` and `ForeignKeys`. `CreateSQL` and `AlterSQL` return the planned statements without connecting. Each statement can commit independently. On a later failure inspect the reported step before retrying.
+- `CreateSequence`, `NextValue`, `CurrentValue` and `DropSequence` expose sequences directly. Pair NEXTVAL and CURRVAL in the same transaction to guarantee the same Oracle session.
+
 ## Verification
 
-Run `go mod tidy -diff`, `go vet ./...` and `go test -race ./...` with `GOWORK=off`. Set `ORACLE_TEST_URL` to a dedicated disposable schema to enable live tests. Without it the Oracle integration tests skip. The default suite reads `testdata/php.json` without PHP. To regenerate the reference, run `php testdata/reference.php /path/to/laravel-oci8/vendor/autoload.php` with Laravel 13 installed at the linked revision.
+Run `go mod tidy -diff`, `go vet ./...` and `go test -race ./...` with `GOWORK=off`. Set `ORACLE_TEST_URL` to a dedicated disposable schema and `DB_SERVER_VERSION` to the database version. The live suite targets Oracle 21c and 26ai. Give this user quota and CREATE SESSION, TABLE, VIEW, PROCEDURE, SEQUENCE and TRIGGER privileges. The Oracle Text case uses CTXAPP. Set `ORACLE_TEST_ALT_URL` to a second disposable schema for cross-schema Spatial tests. Without it the Oracle integration tests skip. The default suite reads `testdata/php.json` without PHP. To regenerate the reference, run `php testdata/reference.php /path/to/laravel-oci8/vendor/autoload.php` with Laravel 13 installed at the linked revision.
 
 ## License
 

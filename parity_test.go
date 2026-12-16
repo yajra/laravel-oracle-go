@@ -100,6 +100,19 @@ func TestPHPParity(t *testing.T) {
 				statement, binds, err = jobs.WhereEq("id", 7).UpdateSQL(oracle.Values{"settings->theme": true})
 				check("jsonUpdate", statement, binds, err)
 			}
+			ddl, err := c.Schema().CreateSQL("jobs", func(b *oracle.Blueprint) {
+				b.ID()
+				b.String("name", 50)
+				b.JSON("settings").Nullable()
+				b.Binary("payload").Nullable()
+			})
+			if err != nil || len(ddl) == 0 {
+				t.Fatal(err)
+			}
+			check("ddl", ddl[0], nil, nil)
+			if len(cases) != 0 {
+				t.Errorf("untested PHP cases: %v", cases)
+			}
 		})
 	}
 }

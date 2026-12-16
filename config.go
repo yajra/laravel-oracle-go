@@ -20,9 +20,11 @@ import (
 // Config holds Oracle Net settings, session defaults and SQL compatibility.
 // Start with DefaultConfig to retain defaults when changing individual fields.
 type Config struct {
-	TNS, Host, Database, ServiceName                                            string
+	TNS                                                                         string `json:"-"`
+	Host, Database, ServiceName                                                 string
 	Port                                                                        int
-	Protocol, Username, Password, Charset                                       string
+	Password                                                                    string `json:"-"`
+	Protocol, Username, Charset                                                 string
 	Prefix, SchemaPrefix, CurrentSchema, Edition                                string
 	ServerVersion, LoadBalance                                                  string
 	ConnectTimeout, RetryCount, RetryDelay, TransportConnectTimeout, ExpireTime int
@@ -43,6 +45,12 @@ func DefaultConfig() Config {
 // String avoids writing credentials or arbitrary TNS descriptors to logs.
 func (c Config) String() string   { return "Oracle (" + c.ServerVersion + ")" }
 func (c Config) GoString() string { return c.String() }
+
+// Builders only need SQL settings. Do not retain connection credentials,
+// arbitrary session variables or a TNS descriptor in every query.
+func (c Config) grammar() Config {
+	return Config{Prefix: c.Prefix, SchemaPrefix: c.SchemaPrefix, MaxNameLen: c.MaxNameLen, ServerVersion: c.ServerVersion}
+}
 
 func (c Config) clone() Config {
 	c.SessionVars = maps.Clone(c.SessionVars)

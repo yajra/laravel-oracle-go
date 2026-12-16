@@ -45,6 +45,20 @@ DB_SERVER_VERSION=26ai
 
 Set `OCI_LIB_DIR` if the loader needs the Oracle Client library directory. Use `DB_DATABASE` for a SID with no service name, or `DB_TNS` for an explicit connect descriptor or TNS alias. The default compatibility level is 11g. Configure the server version you target. Set `DB_PREFIX` and `DB_SCHEMA_PREFIX` for qualified tables. Leave them empty for the DUAL example.
 
+### Named connections
+
+For a named pool, add an Oracle URL under `cfg.Database.Connections` in your application's configuration callback. Keep the returned context for both queries and transactions.
+
+```go
+ctx, reporting, err := oracle.From(ctx).Connection(ctx, "reporting")
+if err != nil {
+    return err
+}
+rows, err := reporting.Table("invoices").Rows(ctx)
+```
+
+`oracle.From(ctx)` also selects the named settings in that context. Laravel routes ordinary reads to configured replicas and uses the writer for transactions. The schema service, authentication and validation use the writer. To override a session default on every physical connection, pass a configuration callback to `oracle.New`. For example, set `c.Session = map[string]string{"NLS_DATE_FORMAT": "YYYY-MM-DD"}` inside it. Oracle Client returns typed dates as Go times. NLS formatting controls SQL text conversions.
+
 ## Run the example
 
 From the repository, run `cd examples/laravel` and copy `.env.example` to `.env`. Supply the Oracle settings above, then run `go run .`. In a second terminal, call `curl -i http://127.0.0.1:18353/api/oracle`. The server binds only to loopback. Use `go run . -port 18080` to change the port.

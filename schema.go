@@ -14,7 +14,11 @@ import (
 // Schema compiles and executes Oracle DDL. Use one blueprint per migration.
 type Schema struct{ cfg Config }
 
-func (c Config) Schema() Schema   { return Schema{cfg: c} }
+func (c Config) Schema() Schema {
+	cfg := c.grammar()
+	cfg.Username = c.Username
+	return Schema{cfg: cfg}
+}
 func (s *Service) Schema() Schema { return s.config.Schema() }
 
 // physical returns the explicit owner (if any) and the prefixed object name.

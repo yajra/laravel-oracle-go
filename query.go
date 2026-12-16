@@ -118,8 +118,12 @@ type Query struct {
 	err                                     error
 }
 
+// String omits bound values, including credentials used in write queries.
+func (q Query) String() string   { return "Oracle query on " + q.table }
+func (q Query) GoString() string { return q.String() }
+
 func (c Config) Table(name string) Query {
-	q := Query{cfg: c, table: name, source: expr(c.tableName(name)), err: c.validateGrammar()}
+	q := Query{cfg: c.grammar(), table: name, source: expr(c.tableName(name)), err: c.validateGrammar()}
 	if strings.TrimSpace(name) == "" {
 		q.fail(errors.New("oracle: missing table name"))
 	}

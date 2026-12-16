@@ -2,6 +2,7 @@ package oracle
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"maps"
 	"slices"
@@ -69,39 +70,38 @@ func (p *Package) Register(app *laravel.Registrar) error {
 		}
 		return c.clone(), nil
 	}
+	normalize := func(raw *string) (Config, error) {
+		c, err := settings(*raw)
+		if err != nil {
+			return Config{}, err
+		}
+		*raw, err = c.URL()
+		return c, err
+	}
 	resolve := func(conn *config.Connection) (Config, error) {
 		if !isOracle(conn.URL) {
 			return settings("")
 		}
-		c, err := settings(conn.URL)
+		writer, err := normalize(&conn.URL)
 		if err != nil {
 			return Config{}, err
 		}
-		conn.URL, err = c.URL()
-		if err != nil {
-			return Config{}, err
-		}
-		// Laravel opens writers and full replica URLs independently.
-		normalize := func(raw string) (string, error) {
-			if !isOracle(raw) {
-				return raw, nil
-			}
-			other, err := settings(raw)
-			if err != nil {
-				return "", err
-			}
-			return other.URL()
-		}
-		if conn.WriteURL, err = normalize(conn.WriteURL); err != nil {
-			return Config{}, err
-		}
-		conn.ReadHosts = slices.Clone(conn.ReadHosts)
-		for i, h := range conn.ReadHosts {
-			if conn.ReadHosts[i], err = normalize(h); err != nil {
+		// Laravel opens full replica and writer URLs independently.
+		// Schema tools and the public Config must use the actual writer.
+		if isOracle(conn.WriteURL) {
+			if writer, err = normalize(&conn.WriteURL); err != nil {
 				return Config{}, err
 			}
 		}
-		return c, nil
+		conn.ReadHosts = slices.Clone(conn.ReadHosts)
+		for i, h := range conn.ReadHosts {
+			if isOracle(h) {
+				if _, err = normalize(&conn.ReadHosts[i]); err != nil {
+					return Config{}, err
+				}
+			}
+		}
+		return writer, nil
 	}
 	c, err := resolve(&database.Connection)
 	if err != nil {
@@ -140,8 +140,23 @@ type Service struct {
 	named  map[string]Config
 }
 
-// From finds the package installed in the request or job context.
-func From(ctx context.Context) *Service { return laravel.ServicesOf[*Service](ctx) }
+func (s Service) String() string   { return s.config.String() }
+func (s Service) GoString() string { return s.String() }
+
+type connectionKey struct{}
+type selectedConnection struct {
+	pool    *sql.DB
+	service *Service
+}
+
+// From finds the package installed in the request or job context and
+// preserves the SQL settings of a pool selected by Service.Connection.
+func From(ctx context.Context) *Service {
+	if selected, ok := ctx.Value(connectionKey{}).(selectedConnection); ok && db.From(ctx).Pool() == selected.pool {
+		return selected.service
+	}
+	return laravel.ServicesOf[*Service](ctx)
+}
 
 // Config returns a copy so a request cannot alter another request's settings.
 func (s *Service) Config() Config { return s.config.clone() }
@@ -154,7 +169,9 @@ func (s *Service) Connection(ctx context.Context, name string) (context.Context,
 		return ctx, nil, errors.New("oracle: unknown Oracle connection")
 	}
 	conn := db.From(db.Connection(ctx, name)).Within(ctx)
-	return conn.Context(ctx), &Service{config: c, named: s.named}, nil
+	service := &Service{config: c, named: s.named}
+	ctx = context.WithValue(conn.Context(ctx), connectionKey{}, selectedConnection{conn.Pool(), service})
+	return ctx, service, nil
 }
 
 func (s *Service) Table(name string) Query { return s.config.Table(name) }

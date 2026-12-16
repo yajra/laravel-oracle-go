@@ -1,6 +1,7 @@
 package oracle_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"strings"
@@ -104,6 +105,23 @@ func TestUnsupportedPredicates(t *testing.T) {
 	for _, q := range []oracle.Query{users.Where("id", "bad op", 1), users.WhereIn("id", 1), users.WhereIn("id", [][]int{{1}}), users.WhereDatePart("bad", "id", "=", 1), users.Select("json->name"), users.WhereJSONContainsKey("data->key"), users.WhereVectorSimilarTo("v", []float64{1}, 0.8), users.Limit(-1), users.ForPage(0, 10)} {
 		if sql, _, err := q.ToSQL(); err == nil {
 			t.Errorf("accepted %s", sql)
+		}
+	}
+}
+
+func TestSensitiveConfiguration(t *testing.T) {
+	opts := laravel.Options{
+		Packages: []laravel.Package{oracle.New()}, Env: config.NewEnv(map[string]string{
+			"APP_ENV": "testing", "DB_PASSWORD": "fake-secret-a", "DB_TNS": "fake-secret-b",
+		}),
+	}
+	s := oracle.From(laraveltest.New(t, opts).Context())
+	for _, v := range []any{s, s.Config(), s.Table("jobs").WhereEq("name", "fake-secret-c"), s.Schema()} {
+		if strings.Contains(fmt.Sprintf("%v %+v %#v", v, v, v), "fake-secret") {
+			t.Errorf("credentials leaked when printing %T", v)
+		}
+		if data, err := json.Marshal(v); err != nil || strings.Contains(string(data), "fake-secret") {
+			t.Errorf("unexpected JSON encoding for %T: %v", v, err)
 		}
 	}
 }

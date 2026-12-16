@@ -1,6 +1,7 @@
 package oracle_test
 
 import (
+	"database/sql"
 	"encoding/json"
 	"os"
 	"reflect"
@@ -84,6 +85,20 @@ func TestPHPParity(t *testing.T) {
 			for name, q := range queries {
 				sql, args, err := q.ToSQL()
 				check(name, sql, args, err)
+			}
+			jobs := c.Table("jobs")
+			values := []oracle.Values{{"id": 1, "name": "alpha"}, {"name": "beta", "id": 2}}
+			statement, binds, err := jobs.InsertSQL(values...)
+			check("insert", statement, binds, err)
+			statement, binds, err = jobs.UpsertSQL(values, []string{"id"}, []string{"name"})
+			check("merge", statement, binds, err)
+			statement, binds, err = jobs.InsertOrIgnoreSQL(values...)
+			check("ignore", statement, binds, err)
+			statement, err = oracle.ProcedureSQL("pkg.run", sql.Named("id", 1), sql.Named("name", 2), sql.Named("cursor", nil))
+			check("proc", statement, nil, err)
+			if _, ok := cases["jsonUpdate"]; ok {
+				statement, binds, err = jobs.WhereEq("id", 7).UpdateSQL(oracle.Values{"settings->theme": true})
+				check("jsonUpdate", statement, binds, err)
 			}
 		})
 	}

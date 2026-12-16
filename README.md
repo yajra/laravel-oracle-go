@@ -79,6 +79,35 @@ users, err := oracle.From(ctx).Table("users").
 
 Builders are immutable. `ToSQL()` returns SQL with question marks, ordered bindings and an error. The connector converts placeholders to Oracle positions while preserving quoted literals and comments. Use raw methods only with trusted SQL and pass values separately.
 
+## Writes and stored routines
+
+Pass the transaction context to every operation. Returning an error or panicking rolls back the transaction. Nested transactions use Oracle savepoints. Keep DDL outside transactions because Oracle commits it implicitly.
+
+```go
+err := db.Transaction(ctx, func(tx context.Context) error {
+    jobs := oracle.From(tx).Table("jobs")
+    id, err := jobs.InsertGetID(tx, db.Values{"name": "Archive", "hits": 0})
+    if err != nil {
+        return err
+    }
+    _, err = jobs.WhereEq("id", id).Increment(tx, "hits", 1)
+    return err
+})
+```
+
+- `Insert` accepts multiple rows with matching keys. `InsertGetID` uses `RETURNING INTO`. `Upsert` uses `MERGE` and excludes match keys from updates. `InsertOrIgnore` matches all columns except for the cache table, where it matches the key.
+- `Update` accepts bound values, `db.Raw` expressions and a single JSON path per column on servers supporting JSON_TRANSFORM. Use `UpdateFrom` to copy values from joined rows. `Delete` and `Update` act on every matching row. A non-joined mutation ignores limit and offset.
+- Bind a new `oci.Clob(text)` or `oci.Blob(data)` per write. Read into strings or byte slices. Use `Cursor(ctx)` to iterate rows with lowercase field names or `Get[T](ctx)` for typed results.
+- For stored routines, supply `database/sql` named binds in declaration order. `oracle.CallCursor` appends a SYS_REFCURSOR output and returns the materialized rows. Function results and procedure outputs are typed.
+
+```go
+upper, err := oracle.Function[string](ctx, "upper", sql.Named("word", "hello"))
+
+var doubled int64
+err = oracle.Call(ctx, "double_value", sql.Named("n", 20),
+    sql.Named("doubled", sql.Out{Dest: &doubled}))
+```
+
 ## Verification
 
 Run `go mod tidy -diff`, `go vet ./...` and `go test -race ./...` with `GOWORK=off`. Set `ORACLE_TEST_URL` to a dedicated disposable schema to enable live tests. Without it the Oracle integration tests skip. The default suite reads `testdata/php.json` without PHP. To regenerate the reference, run `php testdata/reference.php /path/to/laravel-oci8/vendor/autoload.php` with Laravel 13 installed at the linked revision.

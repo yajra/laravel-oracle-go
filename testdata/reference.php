@@ -5,6 +5,15 @@ use Yajra\Oci8\Connectors\OracleConnector;
 use Yajra\Oci8\Oci8Connection;
 use Yajra\Oci8\Schema\OracleBlueprint;
 
+if (PHP_SAPI !== 'cli') {
+    exit(2);
+}
+
+if (! isset($argv[1]) || ! is_file($argv[1])) {
+    fwrite(STDERR, "Run php testdata/reference.php /path/to/laravel-oci8/vendor/autoload.php\n");
+    exit(2);
+}
+
 require $argv[1];
 
 $cases = [];

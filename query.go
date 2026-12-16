@@ -178,7 +178,8 @@ func (q Query) SelectRaw(sql string, args ...any) Query {
 func (q Query) SelectSub(sub Query, as string) Query {
 	sql, args, err := sub.ToSQL()
 	q.fail(err)
-	return q.SelectRaw("("+sql+") as "+quote(as), args...)
+	q.columns = add(q.columns, projection{expr("("+sql+") as "+quote(as), args...), as})
+	return q
 }
 func (q Query) Distinct() Query { q.distinct = true; return q }
 func (q Query) GroupBy(fields ...string) Query {
@@ -191,13 +192,19 @@ func (q Query) Having(field, op string, value any) Query {
 	q.havings = add(q.havings, expr(q.field(field)+" "+q.operator(op)+" ?", value))
 	return q
 }
-func (q Query) OrderBy(column string) Query     { return q.OrderByRaw(q.field(column) + " asc") }
-func (q Query) OrderByDesc(column string) Query { return q.OrderByRaw(q.field(column) + " desc") }
+func (q Query) OrderBy(column string) Query {
+	field := q.field(column)
+	return q.OrderByRaw(field + " asc")
+}
+func (q Query) OrderByDesc(column string) Query {
+	field := q.field(column)
+	return q.OrderByRaw(field + " desc")
+}
 func (q Query) OrderByRaw(sql string, args ...any) Query {
 	q.orders = add(q.orders, expr(sql, args...))
 	return q
 }
-func (q Query) InRandomOrder() Query { return q.OrderByRaw("dbms_random.value") }
+func (q Query) InRandomOrder() Query { return q.OrderByRaw("DBMS_RANDOM.RANDOM") }
 func (q Query) Limit(n int) Query {
 	if n < 0 {
 		q.fail(errors.New("oracle: negative limit"))
@@ -257,8 +264,12 @@ func qualifier(table string) string {
 	return cmp.Or(as, base[strings.LastIndexByte(base, '.')+1:])
 }
 func (q Query) join(kind, table, left, op, right string) Query {
-	j := join{name: strings.ToUpper(qualifier(table))}
-	j.sql = kind + " join " + q.cfg.tableName(table)
+	return q.joinSource(kind, expr(q.cfg.tableName(table)), qualifier(table), left, op, right)
+}
+
+func (q Query) joinSource(kind string, source fragment, as, left, op, right string) Query {
+	j := join{name: strings.ToUpper(as), fragment: source}
+	j.sql = kind + " join " + source.sql
 	if kind != "cross" {
 		j.sql += " on " + q.field(left) + " " + q.operator(op) + " " + q.field(right)
 		for _, name := range []string{left, right} {
@@ -272,11 +283,21 @@ func (q Query) join(kind, table, left, op, right string) Query {
 }
 
 func (q Query) JoinSub(sub Query, as, left, op, right string) Query {
+	return q.joinSub("inner", sub, as, left, op, right)
+}
+func (q Query) LeftJoinSub(sub Query, as, left, op, right string) Query {
+	return q.joinSub("left", sub, as, left, op, right)
+}
+func (q Query) RightJoinSub(sub Query, as, left, op, right string) Query {
+	return q.joinSub("right", sub, as, left, op, right)
+}
+func (q Query) CrossJoinSub(sub Query, as string) Query {
+	return q.joinSub("cross", sub, as, "", "", "")
+}
+func (q Query) joinSub(kind string, sub Query, as, left, op, right string) Query {
 	sql, args, err := sub.ToSQL()
 	q.fail(err)
-	on := q.field(left) + " " + q.operator(op) + " " + q.field(right)
-	q.joins = add(q.joins, join{fragment: expr("inner join ("+sql+") "+quote(q.cfg.Prefix+as)+" on "+on, args...), name: strings.ToUpper(as)})
-	return q
+	return q.joinSource(kind, expr("("+sql+") "+quote(q.cfg.Prefix+as), args...), as, left, op, right)
 }
 func (q Query) JoinLateral(sub Query, as string, left bool) Query {
 	q.require(12, "lateral joins")
@@ -400,6 +421,18 @@ func (q Query) compileSelect() (selectPlan, error) {
 	}
 	if q.source.sql == "" {
 		return selectPlan{}, errors.New("oracle: missing table")
+	}
+	// FOR UPDATE cannot lock a ROWNUM-wrapped inline view (ORA-02014).
+	// Page the row IDs and lock the corresponding base rows in one statement.
+	if q.lock != "" && (q.offset != nil || (q.limit != nil && (*q.limit != 1 || len(q.orders) > 0))) {
+		if q.distinct || len(q.groups)+len(q.havings)+len(q.unions)+len(q.joins) > 0 || q.partition != "" || q.source.sql != q.cfg.tableName(q.table) {
+			return selectPlan{}, errors.New("oracle: paginated locks require a single base table")
+		}
+		key := qualifier(q.table) + ".rowid"
+		page := q.Select(key + " as laravel_rowid")
+		page.lock = ""
+		q.wheres, q.offset, q.limit = nil, nil, nil
+		return q.WhereIn(key, page).compileSelect()
 	}
 	var cols []fragment
 	for _, p := range q.columns {

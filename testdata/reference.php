@@ -1,10 +1,11 @@
 <?php
 
-require $argv[1];
 use Illuminate\Database\Schema\Blueprint;
 use Yajra\Oci8\Connectors\OracleConnector;
 use Yajra\Oci8\Oci8Connection;
 use Yajra\Oci8\Schema\OracleBlueprint;
+
+require $argv[1];
 
 $cases = [];
 foreach (['11g', '12c', '12cR2', '19c', '21c', '23ai', '26ai'] as $v) {
@@ -19,7 +20,30 @@ foreach (['11g', '12c', '12cR2', '19c', '21c', '23ai', '26ai'] as $v) {
     };
     $cases[$v]['sid'] = [$dsn->dsn($config), []];
     $cases[$v]['cluster'] = [$dsn->dsn([...$config, 'host' => 'db, db2', 'service_name' => 'service', 'load_balance' => 'no']), []];
+    $orders = $db->table('orders')->select('user_id')->where('status', 'open');
+    $score = $db->table('scores')->select('score')->whereColumn('user_id', 'users.id')->where('status', 'published');
     $queries = [
+        'groupLimit' => $db->table('users')->select('id', 'name')->orderBy('id')->groupLimit(2, 'team_id')->offset(1),
+        'subselect' => $db->table('users')->select('id')->selectSub($score, 'score')->where('active', 1),
+        'betweenSub' => $db->table('users')->whereBetween($score, [10, 20])->orderBy('id'),
+        'whereExists' => $db->table('users')->whereExists($orders),
+        'whereNotExists' => $db->table('users')->whereNotExists($orders),
+        'whereInSub' => $db->table('users')->whereIn('id', $orders),
+        'joinSub' => $db->table('users')->joinSub($orders, 'o', 'o.user_id', '=', 'users.id')->where('active', 1),
+        'leftJoinSub' => $db->table('users')->leftJoinSub($orders, 'o', 'o.user_id', '=', 'users.id'),
+        'crossJoinSub' => $db->table('users')->crossJoinSub($orders, 'o'),
+        'fromSub' => $db->query()->fromSub($orders, 'o')->select('o.user_id')->where('o.user_id', '>', 2),
+        'integerIn' => $db->table('users')->whereIntegerInRaw('id', [-1, 4, 500]),
+        'integerNotIn' => $db->table('users')->whereIntegerNotInRaw('id', [2, 4, 8]),
+        'prefix' => (new Oci8Connection(fn () => null, '', 'p_', $config))->table('users as u')->select('u.id', 'u.name'),
+        'whereBetween' => $db->table('users')->whereBetween('age', [30, 60]),
+        'whereNotBetween' => $db->table('users')->whereNotBetween('age', [10, 20]),
+        'lockAll' => $db->table('users')->select('email')->where('active', 1)->lockForUpdate(),
+        'distinct' => $db->table('users')->distinct()->select('id', 'name')->orderBy('id'),
+        'regexCase' => $db->table('users')->where('name', '!~', 'foo')->where('email', '!~*', 'test'),
+        'likeSensitive' => $db->table('users')->whereLike('name', 'a%', true),
+        'likeNegative' => $db->table('users')->whereNotLike('name', 'a%'),
+        'random' => $db->table('users')->inRandomOrder(),
         'page' => $db->table('users')->select('id', 'email')->whereLike('name', 'A%')->orderBy('id')->offset(1)->limit(2),
         'single' => $db->table('users')->where('id', 7)->limit(1),
         'offset' => $db->table('users')->orderByDesc('id')->offset(4),
@@ -37,6 +61,8 @@ foreach (['11g', '12c', '12cR2', '19c', '21c', '23ai', '26ai'] as $v) {
         'text' => $db->table('users')->whereFullText('body', 'sample'),
     ];
     if ($v !== '11g') {
+        $queries['lateral'] = $db->table('users')->joinLateral($orders, 'o');
+        $queries['leftLateral'] = $db->table('users')->leftJoinLateral($orders, 'o');
         $queries['json'] = $db->table('users')->select('data->name as name')->whereJsonContainsKey('data->nested->key')->whereJsonLength('data->items', '>', 1);
         $queries['contains'] = $db->table('users')->whereJsonContains('data->items', ['a', 'b']);
     }
@@ -64,7 +90,7 @@ foreach (['11g', '12c', '12cR2', '19c', '21c', '23ai', '26ai'] as $v) {
     });
     $cases[$v]['ddl'] = [$b->toSql()[0], []];
     if ((int) $v >= 19) {
-        $cases[$v]['jsonUpdate'] = [$grammar->compileUpdate($db->table('jobs')->where('id',7), ['settings->theme' => true]), ['true', 7]];
+        $cases[$v]['jsonUpdate'] = [$grammar->compileUpdate($db->table('jobs')->where('id', 7), ['settings->theme' => true]), ['true', 7]];
     }
 }
-echo json_encode($cases, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),PHP_EOL;
+echo json_encode($cases, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), PHP_EOL;

@@ -8,6 +8,128 @@
             "(DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db)(PORT = 1521))(ADDRESS = (PROTOCOL = TCP)(HOST = db2)(PORT = 1521)) (LOAD_BALANCE = no) (FAILOVER = on) (CONNECT_TIMEOUT = 8) (CONNECT_DATA = (SERVER = DEDICATED) (SERVICE_NAME = service)))",
             []
         ],
+        "groupLimit": [
+            "select * from (select \"ID\", \"NAME\", row_number() over (partition by \"TEAM_ID\" order by \"ID\" asc) as \"LARAVEL_ROW\" from \"USERS\") \"LARAVEL_TABLE\" where \"LARAVEL_ROW\" <= 3 and \"LARAVEL_ROW\" > 1 order by \"LARAVEL_ROW\"",
+            []
+        ],
+        "subselect": [
+            "select \"ID\", (select \"SCORE\" from \"SCORES\" where \"USER_ID\" = \"USERS\".\"ID\" and \"STATUS\" = ?) as \"SCORE\" from \"USERS\" where \"ACTIVE\" = ?",
+            [
+                "published",
+                1
+            ]
+        ],
+        "betweenSub": [
+            "select * from \"USERS\" where (select \"SCORE\" from \"SCORES\" where \"USER_ID\" = \"USERS\".\"ID\" and \"STATUS\" = ?) between ? and ? order by \"ID\" asc",
+            [
+                "published",
+                10,
+                20
+            ]
+        ],
+        "whereExists": [
+            "select * from \"USERS\" where exists (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?)",
+            [
+                "open"
+            ]
+        ],
+        "whereNotExists": [
+            "select * from \"USERS\" where not exists (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?)",
+            [
+                "open"
+            ]
+        ],
+        "whereInSub": [
+            "select * from \"USERS\" where \"ID\" in (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?)",
+            [
+                "open"
+            ]
+        ],
+        "joinSub": [
+            "select * from \"USERS\" inner join (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on \"O\".\"USER_ID\" = \"USERS\".\"ID\" where \"ACTIVE\" = ?",
+            [
+                "open",
+                1
+            ]
+        ],
+        "leftJoinSub": [
+            "select * from \"USERS\" left join (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on \"O\".\"USER_ID\" = \"USERS\".\"ID\"",
+            [
+                "open"
+            ]
+        ],
+        "crossJoinSub": [
+            "select * from \"USERS\" cross join (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\"",
+            [
+                "open"
+            ]
+        ],
+        "fromSub": [
+            "select \"O\".\"USER_ID\" from (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" where \"O\".\"USER_ID\" > ?",
+            [
+                "open",
+                2
+            ]
+        ],
+        "integerIn": [
+            "select * from \"USERS\" where \"ID\" in (-1, 4, 500)",
+            []
+        ],
+        "integerNotIn": [
+            "select * from \"USERS\" where \"ID\" not in (2, 4, 8)",
+            []
+        ],
+        "prefix": [
+            "select \"P_U\".\"ID\", \"P_U\".\"NAME\" from \"P_USERS\" \"P_U\"",
+            []
+        ],
+        "whereBetween": [
+            "select * from \"USERS\" where \"AGE\" between ? and ?",
+            [
+                30,
+                60
+            ]
+        ],
+        "whereNotBetween": [
+            "select * from \"USERS\" where \"AGE\" not between ? and ?",
+            [
+                10,
+                20
+            ]
+        ],
+        "lockAll": [
+            "select \"EMAIL\" from \"USERS\" where \"ACTIVE\" = ? for update",
+            [
+                1
+            ]
+        ],
+        "distinct": [
+            "select distinct \"ID\", \"NAME\" from \"USERS\" order by \"ID\" asc",
+            []
+        ],
+        "regexCase": [
+            "select * from \"USERS\" where not REGEXP_LIKE(\"NAME\", ?, 'c') and not REGEXP_LIKE(\"EMAIL\", ?, 'i')",
+            [
+                "foo",
+                "test"
+            ]
+        ],
+        "likeSensitive": [
+            "select * from \"USERS\" where \"NAME\" like ?",
+            [
+                "a%"
+            ]
+        ],
+        "likeNegative": [
+            "select * from \"USERS\" where upper(\"NAME\") not like upper(?)",
+            [
+                "a%"
+            ]
+        ],
+        "random": [
+            "select * from \"USERS\" order by DBMS_RANDOM.RANDOM",
+            []
+        ],
         "page": [
             "select t2.\"ID\", t2.\"EMAIL\" from ( select rownum AS \"rn\", t1.* from (select \"ID\", \"EMAIL\" from \"USERS\" where upper(\"NAME\") like upper(?) order by \"ID\" asc) t1 ) t2 where t2.\"rn\" between 2 and 3",
             [
@@ -141,6 +263,128 @@
             "(DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db)(PORT = 1521))(ADDRESS = (PROTOCOL = TCP)(HOST = db2)(PORT = 1521)) (LOAD_BALANCE = no) (FAILOVER = on) (CONNECT_TIMEOUT = 8) (RETRY_COUNT = 3) (RETRY_DELAY = 1) (TRANSPORT_CONNECT_TIMEOUT = 60) (CONNECT_DATA = (SERVER = DEDICATED) (SERVICE_NAME = service)))",
             []
         ],
+        "groupLimit": [
+            "select * from (select \"ID\", \"NAME\", row_number() over (partition by \"TEAM_ID\" order by \"ID\" asc) as \"LARAVEL_ROW\" from \"USERS\") \"LARAVEL_TABLE\" where \"LARAVEL_ROW\" <= 3 and \"LARAVEL_ROW\" > 1 order by \"LARAVEL_ROW\"",
+            []
+        ],
+        "subselect": [
+            "select \"ID\", (select \"SCORE\" from \"SCORES\" where \"USER_ID\" = \"USERS\".\"ID\" and \"STATUS\" = ?) as \"SCORE\" from \"USERS\" where \"ACTIVE\" = ?",
+            [
+                "published",
+                1
+            ]
+        ],
+        "betweenSub": [
+            "select * from \"USERS\" where (select \"SCORE\" from \"SCORES\" where \"USER_ID\" = \"USERS\".\"ID\" and \"STATUS\" = ?) between ? and ? order by \"ID\" asc",
+            [
+                "published",
+                10,
+                20
+            ]
+        ],
+        "whereExists": [
+            "select * from \"USERS\" where exists (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?)",
+            [
+                "open"
+            ]
+        ],
+        "whereNotExists": [
+            "select * from \"USERS\" where not exists (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?)",
+            [
+                "open"
+            ]
+        ],
+        "whereInSub": [
+            "select * from \"USERS\" where \"ID\" in (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?)",
+            [
+                "open"
+            ]
+        ],
+        "joinSub": [
+            "select * from \"USERS\" inner join (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on \"O\".\"USER_ID\" = \"USERS\".\"ID\" where \"ACTIVE\" = ?",
+            [
+                "open",
+                1
+            ]
+        ],
+        "leftJoinSub": [
+            "select * from \"USERS\" left join (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on \"O\".\"USER_ID\" = \"USERS\".\"ID\"",
+            [
+                "open"
+            ]
+        ],
+        "crossJoinSub": [
+            "select * from \"USERS\" cross join (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\"",
+            [
+                "open"
+            ]
+        ],
+        "fromSub": [
+            "select \"O\".\"USER_ID\" from (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" where \"O\".\"USER_ID\" > ?",
+            [
+                "open",
+                2
+            ]
+        ],
+        "integerIn": [
+            "select * from \"USERS\" where \"ID\" in (-1, 4, 500)",
+            []
+        ],
+        "integerNotIn": [
+            "select * from \"USERS\" where \"ID\" not in (2, 4, 8)",
+            []
+        ],
+        "prefix": [
+            "select \"P_U\".\"ID\", \"P_U\".\"NAME\" from \"P_USERS\" \"P_U\"",
+            []
+        ],
+        "whereBetween": [
+            "select * from \"USERS\" where \"AGE\" between ? and ?",
+            [
+                30,
+                60
+            ]
+        ],
+        "whereNotBetween": [
+            "select * from \"USERS\" where \"AGE\" not between ? and ?",
+            [
+                10,
+                20
+            ]
+        ],
+        "lockAll": [
+            "select \"EMAIL\" from \"USERS\" where \"ACTIVE\" = ? for update",
+            [
+                1
+            ]
+        ],
+        "distinct": [
+            "select distinct \"ID\", \"NAME\" from \"USERS\" order by \"ID\" asc",
+            []
+        ],
+        "regexCase": [
+            "select * from \"USERS\" where not REGEXP_LIKE(\"NAME\", ?, 'c') and not REGEXP_LIKE(\"EMAIL\", ?, 'i')",
+            [
+                "foo",
+                "test"
+            ]
+        ],
+        "likeSensitive": [
+            "select * from \"USERS\" where \"NAME\" like ?",
+            [
+                "a%"
+            ]
+        ],
+        "likeNegative": [
+            "select * from \"USERS\" where upper(\"NAME\") not like upper(?)",
+            [
+                "a%"
+            ]
+        ],
+        "random": [
+            "select * from \"USERS\" order by DBMS_RANDOM.RANDOM",
+            []
+        ],
         "page": [
             "select /*+ FIRST_ROWS(2) */ \"ID\", \"EMAIL\" from \"USERS\" where upper(\"NAME\") like upper(?) order by \"ID\" asc offset 1 rows fetch next 2 rows only",
             [
@@ -229,6 +473,18 @@
                 "sample"
             ]
         ],
+        "lateral": [
+            "select * from \"USERS\" inner join lateral (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on 1 = 1",
+            [
+                "open"
+            ]
+        ],
+        "leftLateral": [
+            "select * from \"USERS\" left join lateral (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on 1 = 1",
+            [
+                "open"
+            ]
+        ],
         "json": [
             "select json_value(\"DATA\", '$.\"name\"') as \"NAME\" from \"USERS\" where json_exists(\"DATA\", '$.\"nested\".\"key\"') and (SELECT COUNT(*) FROM JSON_TABLE(\"DATA\", '$.\"items\"[*]' COLUMNS (val PATH '$')) ) > ?",
             [
@@ -285,6 +541,128 @@
         ],
         "cluster": [
             "(DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db)(PORT = 1521))(ADDRESS = (PROTOCOL = TCP)(HOST = db2)(PORT = 1521)) (LOAD_BALANCE = no) (FAILOVER = on) (CONNECT_TIMEOUT = 8) (RETRY_COUNT = 3) (RETRY_DELAY = 1) (TRANSPORT_CONNECT_TIMEOUT = 60) (CONNECT_DATA = (SERVER = DEDICATED) (SERVICE_NAME = service)))",
+            []
+        ],
+        "groupLimit": [
+            "select * from (select \"ID\", \"NAME\", row_number() over (partition by \"TEAM_ID\" order by \"ID\" asc) as \"LARAVEL_ROW\" from \"USERS\") \"LARAVEL_TABLE\" where \"LARAVEL_ROW\" <= 3 and \"LARAVEL_ROW\" > 1 order by \"LARAVEL_ROW\"",
+            []
+        ],
+        "subselect": [
+            "select \"ID\", (select \"SCORE\" from \"SCORES\" where \"USER_ID\" = \"USERS\".\"ID\" and \"STATUS\" = ?) as \"SCORE\" from \"USERS\" where \"ACTIVE\" = ?",
+            [
+                "published",
+                1
+            ]
+        ],
+        "betweenSub": [
+            "select * from \"USERS\" where (select \"SCORE\" from \"SCORES\" where \"USER_ID\" = \"USERS\".\"ID\" and \"STATUS\" = ?) between ? and ? order by \"ID\" asc",
+            [
+                "published",
+                10,
+                20
+            ]
+        ],
+        "whereExists": [
+            "select * from \"USERS\" where exists (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?)",
+            [
+                "open"
+            ]
+        ],
+        "whereNotExists": [
+            "select * from \"USERS\" where not exists (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?)",
+            [
+                "open"
+            ]
+        ],
+        "whereInSub": [
+            "select * from \"USERS\" where \"ID\" in (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?)",
+            [
+                "open"
+            ]
+        ],
+        "joinSub": [
+            "select * from \"USERS\" inner join (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on \"O\".\"USER_ID\" = \"USERS\".\"ID\" where \"ACTIVE\" = ?",
+            [
+                "open",
+                1
+            ]
+        ],
+        "leftJoinSub": [
+            "select * from \"USERS\" left join (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on \"O\".\"USER_ID\" = \"USERS\".\"ID\"",
+            [
+                "open"
+            ]
+        ],
+        "crossJoinSub": [
+            "select * from \"USERS\" cross join (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\"",
+            [
+                "open"
+            ]
+        ],
+        "fromSub": [
+            "select \"O\".\"USER_ID\" from (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" where \"O\".\"USER_ID\" > ?",
+            [
+                "open",
+                2
+            ]
+        ],
+        "integerIn": [
+            "select * from \"USERS\" where \"ID\" in (-1, 4, 500)",
+            []
+        ],
+        "integerNotIn": [
+            "select * from \"USERS\" where \"ID\" not in (2, 4, 8)",
+            []
+        ],
+        "prefix": [
+            "select \"P_U\".\"ID\", \"P_U\".\"NAME\" from \"P_USERS\" \"P_U\"",
+            []
+        ],
+        "whereBetween": [
+            "select * from \"USERS\" where \"AGE\" between ? and ?",
+            [
+                30,
+                60
+            ]
+        ],
+        "whereNotBetween": [
+            "select * from \"USERS\" where \"AGE\" not between ? and ?",
+            [
+                10,
+                20
+            ]
+        ],
+        "lockAll": [
+            "select \"EMAIL\" from \"USERS\" where \"ACTIVE\" = ? for update",
+            [
+                1
+            ]
+        ],
+        "distinct": [
+            "select distinct \"ID\", \"NAME\" from \"USERS\" order by \"ID\" asc",
+            []
+        ],
+        "regexCase": [
+            "select * from \"USERS\" where not REGEXP_LIKE(\"NAME\", ?, 'c') and not REGEXP_LIKE(\"EMAIL\", ?, 'i')",
+            [
+                "foo",
+                "test"
+            ]
+        ],
+        "likeSensitive": [
+            "select * from \"USERS\" where \"NAME\" like ?",
+            [
+                "a%"
+            ]
+        ],
+        "likeNegative": [
+            "select * from \"USERS\" where \"NAME\" not like ? COLLATE BINARY_CI",
+            [
+                "a%"
+            ]
+        ],
+        "random": [
+            "select * from \"USERS\" order by DBMS_RANDOM.RANDOM",
             []
         ],
         "page": [
@@ -373,6 +751,18 @@
             "select * from \"USERS\" where CONTAINS(\"BODY\", ?, 1) > 0",
             [
                 "sample"
+            ]
+        ],
+        "lateral": [
+            "select * from \"USERS\" inner join lateral (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on 1 = 1",
+            [
+                "open"
+            ]
+        ],
+        "leftLateral": [
+            "select * from \"USERS\" left join lateral (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on 1 = 1",
+            [
+                "open"
             ]
         ],
         "json": [
@@ -433,6 +823,128 @@
             "(DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db)(PORT = 1521))(ADDRESS = (PROTOCOL = TCP)(HOST = db2)(PORT = 1521)) (LOAD_BALANCE = no) (FAILOVER = on) (CONNECT_TIMEOUT = 8) (RETRY_COUNT = 3) (RETRY_DELAY = 1) (TRANSPORT_CONNECT_TIMEOUT = 60) (EXPIRE_TIME = 5) (CONNECT_DATA = (SERVER = DEDICATED) (SERVICE_NAME = service)))",
             []
         ],
+        "groupLimit": [
+            "select * from (select \"ID\", \"NAME\", row_number() over (partition by \"TEAM_ID\" order by \"ID\" asc) as \"LARAVEL_ROW\" from \"USERS\") \"LARAVEL_TABLE\" where \"LARAVEL_ROW\" <= 3 and \"LARAVEL_ROW\" > 1 order by \"LARAVEL_ROW\"",
+            []
+        ],
+        "subselect": [
+            "select \"ID\", (select \"SCORE\" from \"SCORES\" where \"USER_ID\" = \"USERS\".\"ID\" and \"STATUS\" = ?) as \"SCORE\" from \"USERS\" where \"ACTIVE\" = ?",
+            [
+                "published",
+                1
+            ]
+        ],
+        "betweenSub": [
+            "select * from \"USERS\" where (select \"SCORE\" from \"SCORES\" where \"USER_ID\" = \"USERS\".\"ID\" and \"STATUS\" = ?) between ? and ? order by \"ID\" asc",
+            [
+                "published",
+                10,
+                20
+            ]
+        ],
+        "whereExists": [
+            "select * from \"USERS\" where exists (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?)",
+            [
+                "open"
+            ]
+        ],
+        "whereNotExists": [
+            "select * from \"USERS\" where not exists (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?)",
+            [
+                "open"
+            ]
+        ],
+        "whereInSub": [
+            "select * from \"USERS\" where \"ID\" in (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?)",
+            [
+                "open"
+            ]
+        ],
+        "joinSub": [
+            "select * from \"USERS\" inner join (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on \"O\".\"USER_ID\" = \"USERS\".\"ID\" where \"ACTIVE\" = ?",
+            [
+                "open",
+                1
+            ]
+        ],
+        "leftJoinSub": [
+            "select * from \"USERS\" left join (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on \"O\".\"USER_ID\" = \"USERS\".\"ID\"",
+            [
+                "open"
+            ]
+        ],
+        "crossJoinSub": [
+            "select * from \"USERS\" cross join (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\"",
+            [
+                "open"
+            ]
+        ],
+        "fromSub": [
+            "select \"O\".\"USER_ID\" from (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" where \"O\".\"USER_ID\" > ?",
+            [
+                "open",
+                2
+            ]
+        ],
+        "integerIn": [
+            "select * from \"USERS\" where \"ID\" in (-1, 4, 500)",
+            []
+        ],
+        "integerNotIn": [
+            "select * from \"USERS\" where \"ID\" not in (2, 4, 8)",
+            []
+        ],
+        "prefix": [
+            "select \"P_U\".\"ID\", \"P_U\".\"NAME\" from \"P_USERS\" \"P_U\"",
+            []
+        ],
+        "whereBetween": [
+            "select * from \"USERS\" where \"AGE\" between ? and ?",
+            [
+                30,
+                60
+            ]
+        ],
+        "whereNotBetween": [
+            "select * from \"USERS\" where \"AGE\" not between ? and ?",
+            [
+                10,
+                20
+            ]
+        ],
+        "lockAll": [
+            "select \"EMAIL\" from \"USERS\" where \"ACTIVE\" = ? for update",
+            [
+                1
+            ]
+        ],
+        "distinct": [
+            "select distinct \"ID\", \"NAME\" from \"USERS\" order by \"ID\" asc",
+            []
+        ],
+        "regexCase": [
+            "select * from \"USERS\" where not REGEXP_LIKE(\"NAME\", ?, 'c') and not REGEXP_LIKE(\"EMAIL\", ?, 'i')",
+            [
+                "foo",
+                "test"
+            ]
+        ],
+        "likeSensitive": [
+            "select * from \"USERS\" where \"NAME\" like ?",
+            [
+                "a%"
+            ]
+        ],
+        "likeNegative": [
+            "select * from \"USERS\" where \"NAME\" not like ? COLLATE BINARY_CI",
+            [
+                "a%"
+            ]
+        ],
+        "random": [
+            "select * from \"USERS\" order by DBMS_RANDOM.RANDOM",
+            []
+        ],
         "page": [
             "select /*+ FIRST_ROWS(2) */ \"ID\", \"EMAIL\" from \"USERS\" where \"NAME\" like ? COLLATE BINARY_CI order by \"ID\" asc offset 1 rows fetch next 2 rows only",
             [
@@ -519,6 +1031,18 @@
             "select * from \"USERS\" where CONTAINS(\"BODY\", ?, 1) > 0",
             [
                 "sample"
+            ]
+        ],
+        "lateral": [
+            "select * from \"USERS\" inner join lateral (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on 1 = 1",
+            [
+                "open"
+            ]
+        ],
+        "leftLateral": [
+            "select * from \"USERS\" left join lateral (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on 1 = 1",
+            [
+                "open"
             ]
         ],
         "json": [
@@ -586,6 +1110,128 @@
             "(DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db)(PORT = 1521))(ADDRESS = (PROTOCOL = TCP)(HOST = db2)(PORT = 1521)) (LOAD_BALANCE = no) (FAILOVER = on) (CONNECT_TIMEOUT = 8) (RETRY_COUNT = 3) (RETRY_DELAY = 1) (TRANSPORT_CONNECT_TIMEOUT = 60) (EXPIRE_TIME = 5) (CONNECT_DATA = (SERVER = DEDICATED) (SERVICE_NAME = service)))",
             []
         ],
+        "groupLimit": [
+            "select * from (select \"ID\", \"NAME\", row_number() over (partition by \"TEAM_ID\" order by \"ID\" asc) as \"LARAVEL_ROW\" from \"USERS\") \"LARAVEL_TABLE\" where \"LARAVEL_ROW\" <= 3 and \"LARAVEL_ROW\" > 1 order by \"LARAVEL_ROW\"",
+            []
+        ],
+        "subselect": [
+            "select \"ID\", (select \"SCORE\" from \"SCORES\" where \"USER_ID\" = \"USERS\".\"ID\" and \"STATUS\" = ?) as \"SCORE\" from \"USERS\" where \"ACTIVE\" = ?",
+            [
+                "published",
+                1
+            ]
+        ],
+        "betweenSub": [
+            "select * from \"USERS\" where (select \"SCORE\" from \"SCORES\" where \"USER_ID\" = \"USERS\".\"ID\" and \"STATUS\" = ?) between ? and ? order by \"ID\" asc",
+            [
+                "published",
+                10,
+                20
+            ]
+        ],
+        "whereExists": [
+            "select * from \"USERS\" where exists (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?)",
+            [
+                "open"
+            ]
+        ],
+        "whereNotExists": [
+            "select * from \"USERS\" where not exists (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?)",
+            [
+                "open"
+            ]
+        ],
+        "whereInSub": [
+            "select * from \"USERS\" where \"ID\" in (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?)",
+            [
+                "open"
+            ]
+        ],
+        "joinSub": [
+            "select * from \"USERS\" inner join (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on \"O\".\"USER_ID\" = \"USERS\".\"ID\" where \"ACTIVE\" = ?",
+            [
+                "open",
+                1
+            ]
+        ],
+        "leftJoinSub": [
+            "select * from \"USERS\" left join (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on \"O\".\"USER_ID\" = \"USERS\".\"ID\"",
+            [
+                "open"
+            ]
+        ],
+        "crossJoinSub": [
+            "select * from \"USERS\" cross join (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\"",
+            [
+                "open"
+            ]
+        ],
+        "fromSub": [
+            "select \"O\".\"USER_ID\" from (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" where \"O\".\"USER_ID\" > ?",
+            [
+                "open",
+                2
+            ]
+        ],
+        "integerIn": [
+            "select * from \"USERS\" where \"ID\" in (-1, 4, 500)",
+            []
+        ],
+        "integerNotIn": [
+            "select * from \"USERS\" where \"ID\" not in (2, 4, 8)",
+            []
+        ],
+        "prefix": [
+            "select \"P_U\".\"ID\", \"P_U\".\"NAME\" from \"P_USERS\" \"P_U\"",
+            []
+        ],
+        "whereBetween": [
+            "select * from \"USERS\" where \"AGE\" between ? and ?",
+            [
+                30,
+                60
+            ]
+        ],
+        "whereNotBetween": [
+            "select * from \"USERS\" where \"AGE\" not between ? and ?",
+            [
+                10,
+                20
+            ]
+        ],
+        "lockAll": [
+            "select \"EMAIL\" from \"USERS\" where \"ACTIVE\" = ? for update",
+            [
+                1
+            ]
+        ],
+        "distinct": [
+            "select distinct \"ID\", \"NAME\" from \"USERS\" order by \"ID\" asc",
+            []
+        ],
+        "regexCase": [
+            "select * from \"USERS\" where not REGEXP_LIKE(\"NAME\", ?, 'c') and not REGEXP_LIKE(\"EMAIL\", ?, 'i')",
+            [
+                "foo",
+                "test"
+            ]
+        ],
+        "likeSensitive": [
+            "select * from \"USERS\" where \"NAME\" like ?",
+            [
+                "a%"
+            ]
+        ],
+        "likeNegative": [
+            "select * from \"USERS\" where \"NAME\" not like ? COLLATE BINARY_CI",
+            [
+                "a%"
+            ]
+        ],
+        "random": [
+            "select * from \"USERS\" order by DBMS_RANDOM.RANDOM",
+            []
+        ],
         "page": [
             "select /*+ FIRST_ROWS(2) */ \"ID\", \"EMAIL\" from \"USERS\" where \"NAME\" like ? COLLATE BINARY_CI order by \"ID\" asc offset 1 rows fetch next 2 rows only",
             [
@@ -672,6 +1318,18 @@
             "select * from \"USERS\" where CONTAINS(\"BODY\", ?, 1) > 0",
             [
                 "sample"
+            ]
+        ],
+        "lateral": [
+            "select * from \"USERS\" inner join lateral (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on 1 = 1",
+            [
+                "open"
+            ]
+        ],
+        "leftLateral": [
+            "select * from \"USERS\" left join lateral (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on 1 = 1",
+            [
+                "open"
             ]
         ],
         "json": [
@@ -739,6 +1397,128 @@
             "(DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db)(PORT = 1521))(ADDRESS = (PROTOCOL = TCP)(HOST = db2)(PORT = 1521)) (LOAD_BALANCE = no) (FAILOVER = on) (CONNECT_TIMEOUT = 8) (RETRY_COUNT = 3) (RETRY_DELAY = 1) (TRANSPORT_CONNECT_TIMEOUT = 60) (EXPIRE_TIME = 5) (CONNECT_DATA = (SERVER = DEDICATED) (SERVICE_NAME = service)))",
             []
         ],
+        "groupLimit": [
+            "select * from (select \"ID\", \"NAME\", row_number() over (partition by \"TEAM_ID\" order by \"ID\" asc) as \"LARAVEL_ROW\" from \"USERS\") \"LARAVEL_TABLE\" where \"LARAVEL_ROW\" <= 3 and \"LARAVEL_ROW\" > 1 order by \"LARAVEL_ROW\"",
+            []
+        ],
+        "subselect": [
+            "select \"ID\", (select \"SCORE\" from \"SCORES\" where \"USER_ID\" = \"USERS\".\"ID\" and \"STATUS\" = ?) as \"SCORE\" from \"USERS\" where \"ACTIVE\" = ?",
+            [
+                "published",
+                1
+            ]
+        ],
+        "betweenSub": [
+            "select * from \"USERS\" where (select \"SCORE\" from \"SCORES\" where \"USER_ID\" = \"USERS\".\"ID\" and \"STATUS\" = ?) between ? and ? order by \"ID\" asc",
+            [
+                "published",
+                10,
+                20
+            ]
+        ],
+        "whereExists": [
+            "select * from \"USERS\" where exists (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?)",
+            [
+                "open"
+            ]
+        ],
+        "whereNotExists": [
+            "select * from \"USERS\" where not exists (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?)",
+            [
+                "open"
+            ]
+        ],
+        "whereInSub": [
+            "select * from \"USERS\" where \"ID\" in (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?)",
+            [
+                "open"
+            ]
+        ],
+        "joinSub": [
+            "select * from \"USERS\" inner join (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on \"O\".\"USER_ID\" = \"USERS\".\"ID\" where \"ACTIVE\" = ?",
+            [
+                "open",
+                1
+            ]
+        ],
+        "leftJoinSub": [
+            "select * from \"USERS\" left join (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on \"O\".\"USER_ID\" = \"USERS\".\"ID\"",
+            [
+                "open"
+            ]
+        ],
+        "crossJoinSub": [
+            "select * from \"USERS\" cross join (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\"",
+            [
+                "open"
+            ]
+        ],
+        "fromSub": [
+            "select \"O\".\"USER_ID\" from (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" where \"O\".\"USER_ID\" > ?",
+            [
+                "open",
+                2
+            ]
+        ],
+        "integerIn": [
+            "select * from \"USERS\" where \"ID\" in (-1, 4, 500)",
+            []
+        ],
+        "integerNotIn": [
+            "select * from \"USERS\" where \"ID\" not in (2, 4, 8)",
+            []
+        ],
+        "prefix": [
+            "select \"P_U\".\"ID\", \"P_U\".\"NAME\" from \"P_USERS\" \"P_U\"",
+            []
+        ],
+        "whereBetween": [
+            "select * from \"USERS\" where \"AGE\" between ? and ?",
+            [
+                30,
+                60
+            ]
+        ],
+        "whereNotBetween": [
+            "select * from \"USERS\" where \"AGE\" not between ? and ?",
+            [
+                10,
+                20
+            ]
+        ],
+        "lockAll": [
+            "select \"EMAIL\" from \"USERS\" where \"ACTIVE\" = ? for update",
+            [
+                1
+            ]
+        ],
+        "distinct": [
+            "select distinct \"ID\", \"NAME\" from \"USERS\" order by \"ID\" asc",
+            []
+        ],
+        "regexCase": [
+            "select * from \"USERS\" where not REGEXP_LIKE(\"NAME\", ?, 'c') and not REGEXP_LIKE(\"EMAIL\", ?, 'i')",
+            [
+                "foo",
+                "test"
+            ]
+        ],
+        "likeSensitive": [
+            "select * from \"USERS\" where \"NAME\" like ?",
+            [
+                "a%"
+            ]
+        ],
+        "likeNegative": [
+            "select * from \"USERS\" where \"NAME\" not like ? COLLATE BINARY_CI",
+            [
+                "a%"
+            ]
+        ],
+        "random": [
+            "select * from \"USERS\" order by DBMS_RANDOM.RANDOM",
+            []
+        ],
         "page": [
             "select /*+ FIRST_ROWS(2) */ \"ID\", \"EMAIL\" from \"USERS\" where \"NAME\" like ? COLLATE BINARY_CI order by \"ID\" asc offset 1 rows fetch next 2 rows only",
             [
@@ -825,6 +1605,18 @@
             "select * from \"USERS\" where CONTAINS(\"BODY\", ?, 1) > 0",
             [
                 "sample"
+            ]
+        ],
+        "lateral": [
+            "select * from \"USERS\" inner join lateral (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on 1 = 1",
+            [
+                "open"
+            ]
+        ],
+        "leftLateral": [
+            "select * from \"USERS\" left join lateral (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on 1 = 1",
+            [
+                "open"
             ]
         ],
         "json": [
@@ -901,6 +1693,128 @@
             "(DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db)(PORT = 1521))(ADDRESS = (PROTOCOL = TCP)(HOST = db2)(PORT = 1521)) (LOAD_BALANCE = no) (FAILOVER = on) (CONNECT_TIMEOUT = 8) (RETRY_COUNT = 3) (RETRY_DELAY = 1) (TRANSPORT_CONNECT_TIMEOUT = 60) (EXPIRE_TIME = 5) (CONNECT_DATA = (SERVER = DEDICATED) (SERVICE_NAME = service)))",
             []
         ],
+        "groupLimit": [
+            "select * from (select \"ID\", \"NAME\", row_number() over (partition by \"TEAM_ID\" order by \"ID\" asc) as \"LARAVEL_ROW\" from \"USERS\") \"LARAVEL_TABLE\" where \"LARAVEL_ROW\" <= 3 and \"LARAVEL_ROW\" > 1 order by \"LARAVEL_ROW\"",
+            []
+        ],
+        "subselect": [
+            "select \"ID\", (select \"SCORE\" from \"SCORES\" where \"USER_ID\" = \"USERS\".\"ID\" and \"STATUS\" = ?) as \"SCORE\" from \"USERS\" where \"ACTIVE\" = ?",
+            [
+                "published",
+                1
+            ]
+        ],
+        "betweenSub": [
+            "select * from \"USERS\" where (select \"SCORE\" from \"SCORES\" where \"USER_ID\" = \"USERS\".\"ID\" and \"STATUS\" = ?) between ? and ? order by \"ID\" asc",
+            [
+                "published",
+                10,
+                20
+            ]
+        ],
+        "whereExists": [
+            "select * from \"USERS\" where exists (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?)",
+            [
+                "open"
+            ]
+        ],
+        "whereNotExists": [
+            "select * from \"USERS\" where not exists (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?)",
+            [
+                "open"
+            ]
+        ],
+        "whereInSub": [
+            "select * from \"USERS\" where \"ID\" in (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?)",
+            [
+                "open"
+            ]
+        ],
+        "joinSub": [
+            "select * from \"USERS\" inner join (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on \"O\".\"USER_ID\" = \"USERS\".\"ID\" where \"ACTIVE\" = ?",
+            [
+                "open",
+                1
+            ]
+        ],
+        "leftJoinSub": [
+            "select * from \"USERS\" left join (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on \"O\".\"USER_ID\" = \"USERS\".\"ID\"",
+            [
+                "open"
+            ]
+        ],
+        "crossJoinSub": [
+            "select * from \"USERS\" cross join (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\"",
+            [
+                "open"
+            ]
+        ],
+        "fromSub": [
+            "select \"O\".\"USER_ID\" from (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" where \"O\".\"USER_ID\" > ?",
+            [
+                "open",
+                2
+            ]
+        ],
+        "integerIn": [
+            "select * from \"USERS\" where \"ID\" in (-1, 4, 500)",
+            []
+        ],
+        "integerNotIn": [
+            "select * from \"USERS\" where \"ID\" not in (2, 4, 8)",
+            []
+        ],
+        "prefix": [
+            "select \"P_U\".\"ID\", \"P_U\".\"NAME\" from \"P_USERS\" \"P_U\"",
+            []
+        ],
+        "whereBetween": [
+            "select * from \"USERS\" where \"AGE\" between ? and ?",
+            [
+                30,
+                60
+            ]
+        ],
+        "whereNotBetween": [
+            "select * from \"USERS\" where \"AGE\" not between ? and ?",
+            [
+                10,
+                20
+            ]
+        ],
+        "lockAll": [
+            "select \"EMAIL\" from \"USERS\" where \"ACTIVE\" = ? for update",
+            [
+                1
+            ]
+        ],
+        "distinct": [
+            "select distinct \"ID\", \"NAME\" from \"USERS\" order by \"ID\" asc",
+            []
+        ],
+        "regexCase": [
+            "select * from \"USERS\" where not REGEXP_LIKE(\"NAME\", ?, 'c') and not REGEXP_LIKE(\"EMAIL\", ?, 'i')",
+            [
+                "foo",
+                "test"
+            ]
+        ],
+        "likeSensitive": [
+            "select * from \"USERS\" where \"NAME\" like ?",
+            [
+                "a%"
+            ]
+        ],
+        "likeNegative": [
+            "select * from \"USERS\" where \"NAME\" not like ? COLLATE BINARY_CI",
+            [
+                "a%"
+            ]
+        ],
+        "random": [
+            "select * from \"USERS\" order by DBMS_RANDOM.RANDOM",
+            []
+        ],
         "page": [
             "select /*+ FIRST_ROWS(2) */ \"ID\", \"EMAIL\" from \"USERS\" where \"NAME\" like ? COLLATE BINARY_CI order by \"ID\" asc offset 1 rows fetch next 2 rows only",
             [
@@ -987,6 +1901,18 @@
             "select * from \"USERS\" where CONTAINS(\"BODY\", ?, 1) > 0",
             [
                 "sample"
+            ]
+        ],
+        "lateral": [
+            "select * from \"USERS\" inner join lateral (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on 1 = 1",
+            [
+                "open"
+            ]
+        ],
+        "leftLateral": [
+            "select * from \"USERS\" left join lateral (select \"USER_ID\" from \"ORDERS\" where \"STATUS\" = ?) \"O\" on 1 = 1",
+            [
+                "open"
             ]
         ],
         "json": [

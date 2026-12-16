@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"iter"
 	"strings"
 
@@ -78,6 +79,64 @@ func (q Query) Count(ctx context.Context) (int, error) {
 	}
 	return conn.SelectOne[int](ctx, "select count(*) from ("+sql+")", args...)
 }
+
+// CountDistinct counts non-null values for one column, or distinct
+// combinations of columns using a derived table for Oracle.
+func (q Query) CountDistinct(ctx context.Context, columns ...string) (int, error) {
+	switch len(columns) {
+	case 0:
+		return 0, errors.New("oracle: CountDistinct requires column names")
+	case 1:
+		return aggregate[int](ctx, q, "count(distinct %s)", columns[0])
+	default:
+		return q.Select(columns...).Distinct().Count(ctx)
+	}
+}
+
+func (q Query) Sum[T any](ctx context.Context, column string) (T, error) {
+	return aggregate[T](ctx, q, "coalesce(sum(%s), 0)", column)
+}
+func (q Query) Avg[T any](ctx context.Context, column string) (T, error) {
+	return aggregate[T](ctx, q, "avg(%s)", column)
+}
+func (q Query) Min[T any](ctx context.Context, column string) (T, error) {
+	return aggregate[T](ctx, q, "min(%s)", column)
+}
+func (q Query) Max[T any](ctx context.Context, column string) (T, error) {
+	return aggregate[T](ctx, q, "max(%s)", column)
+}
+
+func aggregate[T any](ctx context.Context, q Query, fn, column string) (T, error) {
+	var zero T
+	if column == "" || column == "*" {
+		return zero, errors.New("oracle: aggregate needs a single column")
+	}
+	q.lock = ""
+	if q.partition == "" && q.offset == nil && q.limit == nil {
+		q.orders = nil
+	}
+	field := q.field(column)
+	// Preserve the rows of a paginated, grouped, distinct or compound
+	// query. A qualified source column is unqualified on the derived table.
+	if q.distinct || len(q.unions)+len(q.groups)+len(q.havings) > 0 || q.partition != "" || q.offset != nil || q.limit != nil {
+		if len(q.unions) == 0 && (!q.distinct || len(q.columns) == 0) && len(q.groups)+len(q.havings) == 0 {
+			q = q.Select(column + " as laravel_value")
+			column = "laravel_value"
+		}
+		q = q.cfg.FromSub(q, "laravel_aggregate")
+		field = q.field(column[strings.LastIndexByte(column, '.')+1:])
+	}
+	query, args, err := q.Select().SelectRaw(fmt.Sprintf(fn, field)).ToSQL()
+	if err != nil {
+		return zero, err
+	}
+	conn, err := database(ctx)
+	if err != nil {
+		return zero, err
+	}
+	return conn.SelectOne[T](ctx, query, args...)
+}
+
 func (q Query) Exists(ctx context.Context) (bool, error) {
 	q.lock = ""
 	if q.partition == "" && q.limit == nil && q.offset == nil {

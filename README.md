@@ -97,6 +97,11 @@ users, err := oracle.From(ctx).Table("users").
 
 Builders are immutable. `ToSQL()` returns SQL with question marks, ordered bindings and an error. The connector converts placeholders to Oracle positions while preserving quoted literals and comments. Use raw methods only with trusted SQL and pass values separately.
 
+- Pass an Oracle query to `WhereBetween`, `WhereIn`, `WhereExists`, `JoinSub` or `JoinLateral` for bound subqueries. `WhereIn` and `WhereNotIn` split lists at 1,000 values. The integer-only `WhereIntegerInRaw` and `WhereIntegerNotInRaw` inline decimal integers.
+- Use `CountDistinct(ctx, "team_id", "status")` for distinct combinations. `Sum[int64](ctx, "votes")` returns zero for no rows. Use a nullable result such as `Avg[*float64](ctx, "score")` for empty averages, minima and maxima.
+- Use `LockForUpdate` inside `db.Transaction`. For paginated locks, use a single base table. Oracle rejects locking a row-number view with ORA-02014, so the builder selects the page's row IDs and locks those base rows in one statement.
+- Use `Paginate[T]` for total counts and `SimplePaginate[T]` for next/previous pages. `GroupLimit(n, "team_id")` limits each team separately. Internal row numbers are removed from the result. Explicit `rn` aliases are retained.
+
 ## Writes and stored routines
 
 Pass the transaction context to every operation. Returning an error or panicking rolls back the transaction. Nested transactions use Oracle savepoints. Keep DDL outside transactions because Oracle commits it implicitly.
@@ -114,6 +119,7 @@ err := db.Transaction(ctx, func(tx context.Context) error {
 ```
 
 - `Insert` accepts multiple rows with matching keys. `InsertGetID` uses `RETURNING INTO`. `Upsert` uses `MERGE` and excludes match keys from updates. `InsertOrIgnore` matches all columns except for the cache table, where it matches the key.
+- `Increment` and `Decrement` accept Laravel number types. `IncrementEach(ctx, map[string]int{"votes": 2, "score": 3}, nil)` updates both columns in one statement. `DecrementEach` uses the same arguments. Pass `db.Values` as the last argument for additional assignments.
 - `Update` accepts bound values, `db.Raw` expressions and a single JSON path per column on servers supporting JSON_TRANSFORM. Use `UpdateFrom` to copy values from joined rows. `Delete` and `Update` act on every matching row. A non-joined mutation ignores limit and offset.
 - Bind a new `oci.Clob(text)` or `oci.Blob(data)` per write. Read into strings or byte slices. Use `Cursor(ctx)` to iterate rows with lowercase field names or `Get[T](ctx)` for typed results. The adapter keeps Oracle NUMBER values as decimal text in untyped rows. Typed results scan to the requested type. SQL NULL stays nil, including empty VARCHAR2 strings. Empty CLOBs and BLOBs remain an empty string and a non-nil empty byte slice. Use pointers or `sql.Null*` to scan nullable fields.
 - For stored routines, supply `database/sql` named binds in declaration order. `oracle.CallCursor` appends a SYS_REFCURSOR output and returns the materialized rows. Function results and procedure outputs are typed.

@@ -58,24 +58,51 @@ func TestPHPParity(t *testing.T) {
 			dsn, err = cluster.DSN()
 			check("cluster", dsn, nil, err)
 			users := c.Table("users")
+			orders := c.Table("orders").Select("user_id").WhereEq("status", "open")
+			score := c.Table("scores").Select("score").WhereColumn("user_id", "=", "users.id").WhereEq("status", "published")
+			prefixed := c
+			prefixed.Prefix = "p_"
 			queries := map[string]oracle.Query{
-				"page":     users.Select("id", "email").WhereLike("name", "A%").OrderBy("id").Offset(1).Limit(2),
-				"single":   users.WhereEq("id", 7).Limit(1),
-				"offset":   users.OrderByDesc("id").Offset(4),
-				"null":     users.WhereNull("deleted_at").WhereNotIn("id", []int{}),
-				"zero":     users.WhereIn("id", []int{}).Limit(0),
-				"alias":    c.Table("sales.users as u").Select("u.id as user_id", "u.name").WhereIn("u.id", []int{2, 8}).Limit(2),
-				"date":     users.WhereDate("created_at", "=", "2024-01-10").WhereTime("created_at", ">=", "18:20").WhereDatePart("year", "updated_at", "=", 2025),
-				"regex":    users.Where("name", "~*", "a.*").Where("name", "not regexp", "b"),
-				"group":    users.Select("org_id").GroupBy("org_id").Having("org_id", ">", 1).OrderBy("org_id"),
-				"join":     c.Table("users as u").Select("u.id", "o.total").LeftJoin("orders as o", "u.id", "=", "o.user_id"),
-				"or":       users.WhereEq("active", 1).WhereGroup(func(q oracle.Query) oracle.Query { return q.Where("id", "<", 5).OrWhere("id", ">", 10) }),
-				"lock":     users.WhereEq("id", 1).Limit(1).LockForUpdate(),
-				"union":    users.Select("id").Where("id", "<", 2).UnionAll(c.Table("staff").Select("id")).OrderBy("id").Limit(4).Offset(2),
-				"nullSafe": users.WhereNullSafeEquals("a", "x"),
-				"text":     users.WhereFullText("body", "sample"),
+				"groupLimit":      users.Select("id", "name").OrderBy("id").GroupLimit(2, "team_id").Offset(1),
+				"subselect":       users.Select("id").SelectSub(score, "score").WhereEq("active", 1),
+				"betweenSub":      users.WhereBetween(score, 10, 20).OrderBy("id"),
+				"whereExists":     users.WhereExists(orders),
+				"whereNotExists":  users.WhereNotExists(orders),
+				"whereInSub":      users.WhereIn("id", orders),
+				"joinSub":         users.JoinSub(orders, "o", "o.user_id", "=", "users.id").WhereEq("active", 1),
+				"leftJoinSub":     users.LeftJoinSub(orders, "o", "o.user_id", "=", "users.id"),
+				"crossJoinSub":    users.CrossJoinSub(orders, "o"),
+				"fromSub":         c.FromSub(orders, "o").Select("o.user_id").Where("o.user_id", ">", 2),
+				"integerIn":       users.WhereIntegerInRaw("id", []int{-1, 4, 500}),
+				"integerNotIn":    users.WhereIntegerNotInRaw("id", []uint64{2, 4, 8}),
+				"prefix":          prefixed.Table("users as u").Select("u.id", "u.name"),
+				"whereBetween":    users.WhereBetween("age", 30, 60),
+				"whereNotBetween": users.WhereNotBetween("age", 10, 20),
+				"lockAll":         users.Select("email").WhereEq("active", 1).LockForUpdate(),
+				"distinct":        users.Distinct().Select("id", "name").OrderBy("id"),
+				"regexCase":       users.Where("name", "!~", "foo").Where("email", "!~*", "test"),
+				"likeSensitive":   users.WhereLike("name", "a%", true),
+				"likeNegative":    users.WhereNotLike("name", "a%"),
+				"random":          users.InRandomOrder(),
+				"page":            users.Select("id", "email").WhereLike("name", "A%").OrderBy("id").Offset(1).Limit(2),
+				"single":          users.WhereEq("id", 7).Limit(1),
+				"offset":          users.OrderByDesc("id").Offset(4),
+				"null":            users.WhereNull("deleted_at").WhereNotIn("id", []int{}),
+				"zero":            users.WhereIn("id", []int{}).Limit(0),
+				"alias":           c.Table("sales.users as u").Select("u.id as user_id", "u.name").WhereIn("u.id", []int{2, 8}).Limit(2),
+				"date":            users.WhereDate("created_at", "=", "2024-01-10").WhereTime("created_at", ">=", "18:20").WhereDatePart("year", "updated_at", "=", 2025),
+				"regex":           users.Where("name", "~*", "a.*").Where("name", "not regexp", "b"),
+				"group":           users.Select("org_id").GroupBy("org_id").Having("org_id", ">", 1).OrderBy("org_id"),
+				"join":            c.Table("users as u").Select("u.id", "o.total").LeftJoin("orders as o", "u.id", "=", "o.user_id"),
+				"or":              users.WhereEq("active", 1).WhereGroup(func(q oracle.Query) oracle.Query { return q.Where("id", "<", 5).OrWhere("id", ">", 10) }),
+				"lock":            users.WhereEq("id", 1).Limit(1).LockForUpdate(),
+				"union":           users.Select("id").Where("id", "<", 2).UnionAll(c.Table("staff").Select("id")).OrderBy("id").Limit(4).Offset(2),
+				"nullSafe":        users.WhereNullSafeEquals("a", "x"),
+				"text":            users.WhereFullText("body", "sample"),
 			}
 			if version != "11g" {
+				queries["lateral"] = users.JoinLateral(orders, "o", false)
+				queries["leftLateral"] = users.JoinLateral(orders, "o", true)
 				queries["json"] = users.Select("data->name as name").WhereJSONContainsKey("data->nested->key").WhereJSONLength("data->items", ">", 1)
 				queries["contains"] = users.WhereJSONContains("data->items", []string{"a", "b"})
 			}

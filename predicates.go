@@ -44,9 +44,20 @@ func (q Query) WhereColumn(left, op, right string) Query {
 	sql := q.field(left) + " " + q.operator(op) + " " + q.field(right)
 	return q.WhereRaw(sql)
 }
-func (q Query) WhereBetween(column string, low, high any) Query {
-	sql := q.field(column) + " between ? and ?"
-	return q.WhereRaw(sql, low, high)
+func (q Query) WhereBetween[C string | Query](column C, low, high any) Query {
+	return q.between(column, "between", low, high)
+}
+func (q Query) WhereNotBetween[C string | Query](column C, low, high any) Query {
+	return q.between(column, "not between", low, high)
+}
+func (q Query) between(column any, op string, low, high any) Query {
+	if sub, ok := column.(Query); ok {
+		sql, args, err := sub.ToSQL()
+		q.fail(err)
+		return q.WhereRaw("("+sql+") "+op+" ? and ?", append(args, low, high)...)
+	}
+	field := q.field(column.(string))
+	return q.WhereRaw(field+" "+op+" ? and ?", low, high)
 }
 func (q Query) compare(boolean, column, op string, value any) Query {
 	field := q.field(column)
@@ -110,10 +121,25 @@ func (q Query) WhereExists(sub Query) Query {
 	return q.WhereRaw("exists ("+sql+")", args...)
 }
 
-func (q Query) WhereLike(column, pattern string) Query    { return q.like(column, "like", pattern) }
-func (q Query) WhereNotLike(column, pattern string) Query { return q.like(column, "not like", pattern) }
-func (q Query) like(column, op, pattern string) Query {
+func (q Query) WhereNotExists(sub Query) Query {
+	sql, args, err := sub.ToSQL()
+	q.fail(err)
+	return q.WhereRaw("not exists ("+sql+")", args...)
+}
+
+// WhereLike defaults to a case-insensitive comparison. Pass true to use
+// the session's ordinary LIKE comparison.
+func (q Query) WhereLike(column, pattern string, caseSensitive ...bool) Query {
+	return q.like(column, "like", pattern, caseSensitive)
+}
+func (q Query) WhereNotLike(column, pattern string, caseSensitive ...bool) Query {
+	return q.like(column, "not like", pattern, caseSensitive)
+}
+func (q Query) like(column, op, pattern string, caseSensitive []bool) Query {
 	field := q.field(column)
+	if len(caseSensitive) > 0 && caseSensitive[0] {
+		return q.WhereRaw(field+" "+op+" ?", pattern)
+	}
 	if level(q.cfg.ServerVersion) >= 1202 {
 		return q.WhereRaw(field+" "+op+" ? COLLATE BINARY_CI", pattern)
 	}
@@ -185,6 +211,46 @@ func (q Query) in(boolean, column string, values any, not bool) Query {
 		sql = "(" + sql + ")"
 	}
 	return q.predicate(boolean, sql, args...)
+}
+
+type integer interface {
+	~int | ~int8 | ~int16 | ~int32 | ~int64 | ~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64
+}
+
+// WhereIntegerInRaw inlines only decimal integers. This avoids spending a
+// bind slot per value and splits long lists at Oracle's legacy 1,000 limit.
+func (q Query) WhereIntegerInRaw[I integer](column string, values []I) Query {
+	return integerList(q, column, values, false)
+}
+func (q Query) WhereIntegerNotInRaw[I integer](column string, values []I) Query {
+	return integerList(q, column, values, true)
+}
+
+func integerList[I integer](q Query, column string, values []I, not bool) Query {
+	op, sep, empty := " in (", " or ", "0 = 1"
+	if not {
+		op, sep, empty = " not in (", " and ", "1 = 1"
+	}
+	if len(values) == 0 {
+		return q.WhereRaw(empty)
+	}
+	field := q.field(column)
+	var parts []string
+	for chunk := range slices.Chunk(values, 1000) {
+		nums := make([]string, len(chunk))
+		for i, n := range chunk {
+			if n < 0 {
+				nums[i] = strconv.FormatInt(int64(n), 10)
+			} else {
+				nums[i] = strconv.FormatUint(uint64(n), 10)
+			}
+		}
+		parts = append(parts, field+op+strings.Join(nums, ", ")+")")
+	}
+	if len(parts) == 1 {
+		return q.WhereRaw(parts[0])
+	}
+	return q.WhereRaw("(" + strings.Join(parts, sep) + ")")
 }
 
 func (q Query) WhereDate(column, op string, value any) Query {

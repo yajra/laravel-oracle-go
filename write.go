@@ -286,8 +286,37 @@ func (q Query) Update(ctx context.Context, changes Values) (int64, error) {
 	}
 	return execute(ctx, query, args)
 }
-func (q Query) Increment(ctx context.Context, column string, by int64) (int64, error) {
+func (q Query) Increment[N db.Number](ctx context.Context, column string, by N) (int64, error) {
 	return q.Update(ctx, Values{column: db.Raw(q.cfg.column(column)+" + ?", by)})
+}
+
+func (q Query) Decrement[N db.Number](ctx context.Context, column string, by N) (int64, error) {
+	return q.Update(ctx, Values{column: db.Raw(q.cfg.column(column)+" - ?", by)})
+}
+
+// IncrementEach adds all amounts in one UPDATE, together with optional
+// extra assignments such as an updated timestamp.
+func (q Query) IncrementEach[N db.Number](ctx context.Context, amounts map[string]N, extra Values) (int64, error) {
+	return adjust(ctx, q, amounts, extra, " + ?")
+}
+
+func (q Query) DecrementEach[N db.Number](ctx context.Context, amounts map[string]N, extra Values) (int64, error) {
+	return adjust(ctx, q, amounts, extra, " - ?")
+}
+
+func adjust[N db.Number](ctx context.Context, q Query, amounts map[string]N, extra Values, op string) (int64, error) {
+	if len(amounts) == 0 {
+		return 0, errors.New("oracle: specify at least one amount")
+	}
+	changes := make(Values, len(extra)+len(amounts))
+	maps.Copy(changes, extra)
+	for column, amount := range amounts {
+		if _, duplicate := changes[column]; duplicate {
+			return 0, errors.New("oracle: amount and extra assignment target the same column")
+		}
+		changes[column] = db.Raw(q.cfg.column(column)+op, amount)
+	}
+	return q.Update(ctx, changes)
 }
 
 // UpdateFrom copies values from joined rows using the target ROWID.

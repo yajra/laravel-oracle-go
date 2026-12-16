@@ -26,8 +26,16 @@ unzip -oq basic.zip
 test -f "$client/libclntsh.so"
 
 # Ubuntu 24.04 ships libaio with the time64 suffix. OCI requests libaio.so.1.
-sudo apt-get update -qq
-sudo apt-get install -y --no-install-recommends libaio1t64
-ln -s /usr/lib/x86_64-linux-gnu/libaio.so.1t64 "$client/libaio.so.1"
+library=/usr/lib/x86_64-linux-gnu/libaio.so.1t64
+if [[ ! -f $library ]]; then
+  # A third-party apt feed on hosted runners may be temporarily unavailable.
+  # Only Ubuntu's signed package index is needed for libaio.
+  ubuntu=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources
+          -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0)
+  sudo apt-get "${ubuntu[@]}" update -qq
+  sudo apt-get "${ubuntu[@]}" install -y --no-install-recommends libaio1t64
+fi
+test -f "$library"
+ln -s "$library" "$client/libaio.so.1"
 echo "OCI_LIB_DIR=$client" >> "$GITHUB_ENV"
 echo "LD_LIBRARY_PATH=$client${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"

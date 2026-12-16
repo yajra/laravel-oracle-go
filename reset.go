@@ -71,12 +71,8 @@ func (s Schema) ownsSchema(login, current string) bool {
 
 // Dictionary names may have been created as quoted mixed-case identifiers.
 // Uppercasing them here could drop a different object with a similar name.
-func dictionaryName(name string) string {
-	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
-}
-
 func dictionaryObject(owner, name string) string {
-	return dictionaryName(owner) + "." + dictionaryName(name)
+	return quoteExact(owner) + "." + quoteExact(name)
 }
 
 func objectNames(ctx context.Context, conn *sql.Conn, query string) ([]string, error) {

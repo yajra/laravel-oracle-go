@@ -24,7 +24,12 @@ func quote(name string) string {
 	if name == "*" {
 		return "*"
 	}
-	return "\"" + strings.ReplaceAll(strings.ToUpper(name), "\"", "\"\"") + "\""
+	return quoteExact(strings.ToUpper(name))
+}
+
+// Preserve names already resolved by the Oracle dictionary or a SQL alias.
+func quoteExact(name string) string {
+	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
 }
 
 var aliasPattern = regexp.MustCompile("(?i)\\s+as\\s+")
@@ -169,10 +174,20 @@ func (q Query) AddSelect(fields ...string) Query {
 	return q
 }
 
+var rawLabel = regexp.MustCompile(`(?i)\s+as\s+([a-z][a-z0-9_$#]*)\s*$`)
+
 // SelectRaw appends a trusted SQL expression with separately bound values.
 func (q Query) SelectRaw(sql string, args ...any) Query {
-	_, as := alias(sql)
-	q.columns = add(q.columns, projection{expr(sql, args...), strings.Trim(as, "\"")})
+	// Only project a known, unquoted trailing alias through a legacy page.
+	// CAST contains its own AS, and a raw selection may have several fields.
+	// For other expressions keep t2.* and hide the helper by position.
+	var label string
+	if !strings.Contains(sql, ",") {
+		if m := rawLabel.FindStringSubmatch(sql); m != nil {
+			label = m[1]
+		}
+	}
+	q.columns = add(q.columns, projection{expr(sql, args...), label})
 	return q
 }
 func (q Query) SelectSub(sub Query, as string) Query {
@@ -226,12 +241,18 @@ func (q Query) ForPage(page, size int) Query {
 	}
 	return q.Offset((page - 1) * size).Limit(size)
 }
-func (q Query) GroupLimit(n int, partition string) Query { q.partition = partition; return q.Limit(n) }
-func (q Query) LockForUpdate() Query                     { q.lock = "for update"; return q }
-func (q Query) SharedLock() Query                        { return q.LockForUpdate() }
-func (q Query) LockRaw(clause string) Query              { q.lock = clause; return q }
-func (q Query) Union(other Query) Query                  { return q.union(other, "union") }
-func (q Query) UnionAll(other Query) Query               { return q.union(other, "union all") }
+func (q Query) GroupLimit(n int, partition string) Query {
+	if strings.TrimSpace(partition) == "" {
+		q.fail(errors.New("oracle: group limit needs a partition column"))
+	}
+	q.partition = partition
+	return q.Limit(n)
+}
+func (q Query) LockForUpdate() Query        { q.lock = "for update"; return q }
+func (q Query) SharedLock() Query           { return q.LockForUpdate() }
+func (q Query) LockRaw(clause string) Query { q.lock = clause; return q }
+func (q Query) Union(other Query) Query     { return q.union(other, "union") }
+func (q Query) UnionAll(other Query) Query  { return q.union(other, "union all") }
 func (q Query) union(other Query, op string) Query {
 	sql, args, err := other.ToSQL()
 	q.fail(err)
@@ -376,6 +397,21 @@ type selectPlan struct {
 	helper helperColumn
 }
 
+// rowLabel keeps a projected alias distinct from the pagination counter.
+// A quoted lowercase fallback avoids ordinary uppercase Oracle columns.
+func (q Query) rowLabel(name string) string {
+	candidate := quoteExact(name)
+	if name == "LARAVEL_ROW" && (len(q.columns) == 0 || slices.ContainsFunc(q.columns, func(p projection) bool { return p.label == "*" || p.label == "" })) {
+		candidate = `"laravel_group_row"`
+	}
+	for i := 1; slices.ContainsFunc(q.columns, func(p projection) bool {
+		return strings.Contains(p.sql, candidate) || (p.label != "" && quote(p.label) == candidate)
+	}); i++ {
+		candidate = fmt.Sprintf(`"laravel_counter_%d"`, i)
+	}
+	return candidate
+}
+
 func (q Query) pageSQL(sql string, union bool) (string, helperColumn) {
 	if q.limit == nil && q.offset == nil {
 		return sql, noHelper
@@ -406,7 +442,8 @@ func (q Query) pageSQL(sql string, union bool) (string, helperColumn) {
 	if columns == "t2.*" {
 		helper = firstRowNumber
 	}
-	return "select " + columns + " from ( select rownum AS \"rn\", t1.* from (" + sql + ") t1 ) t2 where t2.\"rn\" " + constraint, helper
+	row := q.rowLabel("rn")
+	return "select " + columns + " from ( select rownum AS " + row + ", t1.* from (" + sql + ") t1 ) t2 where t2." + row + " " + constraint, helper
 }
 
 // ToSQL returns the PHP-style SQL and ordered binds before driver rebinding.
@@ -442,6 +479,7 @@ func (q Query) compileSelect() (selectPlan, error) {
 		cols = []fragment{expr("*")}
 	}
 	order := combine(q.orders, ", ")
+	var groupRow string
 	if q.partition != "" {
 		if len(q.unions) > 0 || q.lock != "" {
 			return selectPlan{}, errors.New("oracle: group limit cannot be combined with unions or row locks")
@@ -449,7 +487,8 @@ func (q Query) compileSelect() (selectPlan, error) {
 		if len(cols) == 1 && cols[0].sql == "*" {
 			cols[0] = expr(quote(q.cfg.Prefix+qualifier(q.table)) + ".*")
 		}
-		cols = append(cols, expr("row_number() over (partition by "+q.field(q.partition)+" order by "+cmp.Or(order.sql, "null")+") as \"LARAVEL_ROW\"", order.args...))
+		groupRow = q.rowLabel("LARAVEL_ROW")
+		cols = append(cols, expr("row_number() over (partition by "+q.field(q.partition)+" order by "+cmp.Or(order.sql, "null")+") as "+groupRow, order.args...))
 		order = fragment{}
 	}
 	keyword := "select"
@@ -482,11 +521,11 @@ func (q Query) compileSelect() (selectPlan, error) {
 			offset = *q.offset
 		}
 		stmt.helper = lastGroupNumber
-		stmt.sql = fmt.Sprintf("select * from (%s) \"LARAVEL_TABLE\" where \"LARAVEL_ROW\" <= %d", stmt.sql, uint(*q.limit)+uint(offset))
+		stmt.sql = fmt.Sprintf(`select * from (%s) "LARAVEL_TABLE" where %s <= %d`, stmt.sql, groupRow, uint(*q.limit)+uint(offset))
 		if q.offset != nil {
-			stmt.sql += fmt.Sprintf(" and \"LARAVEL_ROW\" > %d", offset)
+			stmt.sql += fmt.Sprintf(" and %s > %d", groupRow, offset)
 		}
-		stmt.sql += " order by \"LARAVEL_ROW\""
+		stmt.sql += " order by " + groupRow
 	} else {
 		stmt.sql, stmt.helper = q.pageSQL(stmt.sql, union)
 	}

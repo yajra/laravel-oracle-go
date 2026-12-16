@@ -125,3 +125,11 @@ func TestSensitiveConfiguration(t *testing.T) {
 		}
 	}
 }
+
+func TestInvalidPartition(t *testing.T) {
+	for _, column := range []string{"", "  "} {
+		if _, _, err := oracle.DefaultConfig().Table("jobs").GroupLimit(2, column).ToSQL(); err == nil {
+			t.Errorf("missing group column %q must not become a global limit", column)
+		}
+	}
+}

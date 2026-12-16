@@ -299,3 +299,28 @@ func TestLiveCorrelatedQueries(t *testing.T) {
 		t.Fatalf("raw NOT IN: %d, %v", n, err)
 	}
 }
+
+func TestLivePaginationExpressions(t *testing.T) {
+	ctx := live(t)
+	c := oracle.From(ctx).Config()
+	c.ServerVersion = "11g"
+	q := c.Table("dual").Limit(2)
+	for _, tc := range []struct {
+		query oracle.Query
+		want  oracle.Row
+	}{
+		{q.SelectRaw("cast(? as varchar2(5)) as label", "X"), oracle.Row{"label": "X"}},
+		{q.SelectRaw(`? as "MixedCase"`, "X"), oracle.Row{"mixedcase": "X"}},
+		{q.SelectRaw(`? as "rn"`, "X"), oracle.Row{"rn": "X"}},
+		{q.SelectRaw("dummy as first_label, ? as second_label", "Y"), oracle.Row{"first_label": "X", "second_label": "Y"}},
+		{q.SelectRaw("'as' as word, 'text as label' as label"), oracle.Row{"word": "as", "label": "text as label"}},
+		{q.Select("dummy as laravel_row").GroupLimit(1, "dummy"), oracle.Row{"laravel_row": "X"}},
+		{q.SelectRaw("dummy as laravel_row, ? as word", "A").GroupLimit(1, "dummy"), oracle.Row{"laravel_row": "X", "word": "A"}},
+	} {
+		got, err := tc.query.Rows(ctx)
+		if err != nil || !reflect.DeepEqual(got, []oracle.Row{tc.want}) {
+			stmt, _, _ := tc.query.ToSQL()
+			t.Errorf("%s: got %v, expected %v, %v", stmt, got, tc.want, err)
+		}
+	}
+}

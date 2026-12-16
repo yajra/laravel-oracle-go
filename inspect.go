@@ -293,7 +293,7 @@ func (s Schema) WithoutForeignKeys(ctx context.Context, fn func(context.Context)
 			continue
 		}
 		alter := "alter table " + dictionaryObject(user, k.TableName)
-		constraint := " constraint " + dictionaryName(k.ConstraintName)
+		constraint := " constraint " + quoteExact(k.ConstraintName)
 		if err = executeDDL(ctx, alter+" disable"+constraint); err != nil {
 			return err
 		}

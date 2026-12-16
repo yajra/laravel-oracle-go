@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -18,6 +19,48 @@ import (
 	"go.laravel.com/validation"
 	"go.yajrabox.com/oracle"
 )
+
+// The link must point back to the disposable test schema. Using a real
+// table also checks the case where Oracle needs to resolve a remote column.
+func TestLiveDatabaseLink(t *testing.T) {
+	link := os.Getenv("ORACLE_TEST_LINK")
+	if link == "" {
+		t.Skip("set ORACLE_TEST_LINK to a loopback link on the test schema")
+	}
+	ctx := live(t)
+	svc := oracle.From(ctx)
+	name := table(t, ctx, svc.Schema(), func(b *oracle.Blueprint) {
+		b.Integer("staff_id")
+		b.String("name", 40)
+	})
+	local := svc.Table(name)
+	if err := local.Insert(ctx, db.Values{"staff_id": 7, "name": "Ada"}, db.Values{"staff_id": 8, "name": "Toni"}); err != nil {
+		t.Fatal(err)
+	}
+	type person struct {
+		ID   int64 `db:"staff_id"`
+		Name string
+	}
+	people := oracle.Model[person]{Table: name + "@" + link}
+	row, err := people.Find(ctx, 7)
+	if err != nil || row != (person{7, "Ada"}) {
+		t.Fatalf("linked model: %+v, %v", row, err)
+	}
+	key, err := people.QualifiedKeyName()
+	if err != nil || key != name+".staff_id@"+link {
+		t.Fatalf("linked key %q: %v", key, err)
+	}
+	page := people.Query(ctx).Where(key, ">", 6).OrderBy(key).Offset(1).Limit(1)
+	ids, err := page.Pluck[int64](ctx, key)
+	if err != nil || !reflect.DeepEqual(ids, []int64{8}) {
+		t.Fatalf("linked page %v: %v", ids, err)
+	}
+	joined := svc.Table(name+" l").Join(people.Table+" r", "l.staff_id", "=", "r.staff_id")
+	got, err := joined.Select("r.name").WhereEq("l.staff_id", 7).First[string](ctx)
+	if err != nil || got != "Ada" {
+		t.Fatalf("linked join %q: %v", got, err)
+	}
+}
 
 type document struct {
 	ID        int64 `db:"doc_id"`

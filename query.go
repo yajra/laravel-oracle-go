@@ -51,9 +51,25 @@ func tableAlias(name string) (string, string) {
 	return table, as
 }
 
-func (c Config) tableName(name string) string {
-	table, as := tableAlias(name)
-	owner := c.SchemaPrefix
+// A link is one identifier, even when it contains a domain. Split it before
+// looking for an owner or a column, preserving the original model spelling.
+var linkName = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_$#]*(\.[a-zA-Z0-9_$#]+)*$`)
+
+func splitLink(name string) (base, suffix string) {
+	if stem, link, ok := strings.Cut(name, "@"); ok && stem != "" && linkName.MatchString(link) {
+		return stem, name[len(stem):]
+	}
+	return name, ""
+}
+
+func quoteLink(suffix string) string {
+	if suffix == "" {
+		return ""
+	}
+	return "@" + quote(suffix[1:])
+}
+
+func (c Config) qualifiedTable(table, owner string) string {
 	if i := strings.LastIndexByte(table, '.'); i >= 0 {
 		owner, table = table[:i], table[i+1:]
 	}
@@ -61,6 +77,13 @@ func (c Config) tableName(name string) string {
 	if owner != "" {
 		result = Quote(owner) + "." + result
 	}
+	return result
+}
+
+func (c Config) tableName(name string) string {
+	table, as := tableAlias(name)
+	table, link := splitLink(table)
+	result := c.qualifiedTable(table, c.SchemaPrefix) + quoteLink(link)
 	if as != "" {
 		result += " " + quote(c.Prefix+as)
 	}
@@ -68,10 +91,19 @@ func (c Config) tableName(name string) string {
 }
 
 func (c Config) column(name string) string {
-	if i := strings.IndexByte(name, '.'); i >= 0 {
-		return quote(c.Prefix+name[:i]) + "." + Quote(name[i+1:])
+	base, link := splitLink(name)
+	if i := strings.LastIndexByte(base, '.'); i >= 0 {
+		return c.qualifiedTable(base[:i], "") + "." + quote(base[i+1:]) + quoteLink(link)
 	}
 	return quote(name)
+}
+
+func columnLabel(name string) string {
+	base, _ := splitLink(name)
+	if i := strings.LastIndexByte(base, '.'); i >= 0 {
+		return base[i+1:]
+	}
+	return name
 }
 
 type fragment struct {
@@ -162,7 +194,7 @@ func (q Query) AddSelect(fields ...string) Query {
 	for _, field := range fields {
 		name, as := alias(field)
 		sql := q.field(name)
-		label := name[strings.LastIndexByte(name, '.')+1:]
+		label := columnLabel(name)
 		if as != "" {
 			sql += " as " + quote(as)
 			label = as
@@ -282,6 +314,7 @@ func (q Query) CrossJoin(table string) Query { return q.join("cross", table, "",
 
 func qualifier(table string) string {
 	base, as := tableAlias(table)
+	base, _ = splitLink(base)
 	return cmp.Or(as, base[strings.LastIndexByte(base, '.')+1:])
 }
 func (q Query) join(kind, table, left, op, right string) Query {

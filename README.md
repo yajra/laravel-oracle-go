@@ -158,6 +158,7 @@ return files.Update(ctx, &doc, db.Values{"title": "Paid invoice"})
 
 - `Create` reads back generated keys and database defaults. Use `db:"doc_id"` on the ID field for a custom key and `db:",default"` to omit a zero field on insert. For a sequence without a trigger, set `Sequence` on the model adapter. `NextValue(ctx)` uses that name or the conventional `table_key_seq`. String keys can be supplied explicitly or generated using `db:",uuid"` and `db:",ulid"`.
 - `Find(ctx, id)` returns a typed row. `Query(ctx)` selects the model's mapped columns for further filtering. `Save` writes the whole model except its key and creation time. `Update` accepts named changes, including `validation.Sometimes` form values. An omitted value leaves the column alone. Use `crypt.NewEncrypted(value)` when updating a Laravel encrypted field.
+- For reads through an existing Oracle database link, use `Table: "users@remote"`. `QualifiedKeyName()` returns `users.id@remote` and an error value. Pass the key to `Select`, `Where` or `OrderBy`. With a table alias, use the alias as the qualifier. Keep table and link names in trusted application code.
 - `Delete` permanently deletes by primary key. Hooks can veto writes. Listeners for `model.Created[T]`, `model.Updated[T]` and `model.Deleted[T]` follow Laravel's transaction rules. A rollback discards deferred listeners.
 - `db:",blob"` supports `[]byte` and `db:",clob"` supports `string` or `*string` with the godror adapter. Use a nil slice or nil pointer for SQL NULL. The adapter preserves non-nil empty LOBs.
 - Model operations use the Oracle builder. Use explicit queries for relationships and soft deletes. Laravel's built-in `model.Query` and `model.Create` continue using the framework's own SQL generators.
@@ -248,6 +249,7 @@ The live suite targets Oracle 21c and 26ai. Use dedicated, disposable accounts. 
 | Environment variable | Tests enabled |
 | --- | --- |
 | `ORACLE_TEST_URL` | Main Oracle URL for live driver, query, schema, model and HTTP tests |
+| `ORACLE_TEST_LINK` | Name of a private database link that connects back to the same disposable schema. CI creates a loopback link for model reads and joins. |
 | `ORACLE_TEST_ALT_URL` | Second Oracle URL for named connections, replicas and cross-schema Spatial tests. Grant CREATE TABLE. |
 | `ORACLE_TEST_RESET_URL` | **Destructive** resets and constraint restoration on a third, empty account. Grant CREATE TABLE, VIEW, SEQUENCE, TRIGGER and TYPE. The test refuses a nonempty schema. |
 | `ORACLE_TEST_TOOLS=1` | Table export and import with Oracle Client `exp` and `imp` |

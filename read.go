@@ -124,7 +124,7 @@ func aggregate[T any](ctx context.Context, q Query, fn, column string) (T, error
 			column = "laravel_value"
 		}
 		q = q.cfg.FromSub(q, "laravel_aggregate")
-		field = q.field(column[strings.LastIndexByte(column, '.')+1:])
+		field = q.field(columnLabel(column))
 	}
 	query, args, err := q.Select().SelectRaw(fmt.Sprintf(fn, field)).ToSQL()
 	if err != nil {

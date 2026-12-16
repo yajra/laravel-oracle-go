@@ -84,6 +84,7 @@ jobs:
           --health-retries=20
     env:
       ORACLE_TEST_TOOLS: '1'
+      ORACLE_TEST_LINK: OG_READ.EXAMPLE
       # The Free Lite image lacks a valid SYS.DBA_XMLSCHEMA_LEVEL_VIEW.
       ORACLE_TEST_OWNER_DUMP: ${{ matrix.version == '21c' && '1' || '0' }}
       DB_SERVICE_NAME: ${{ matrix.service }}
@@ -124,6 +125,12 @@ jobs:
           grant create session, create table to oracle_alt;
           create user oracle_reset identified by "$reset_password" default tablespace ci_data quota unlimited on ci_data;
           grant create session, create table, create view, create sequence, create type, create trigger to oracle_reset;
+          grant create database link to oracle_ci;
+          connect oracle_ci/"$password"@//127.0.0.1:1521/$DB_SERVICE_NAME
+          create database link $ORACLE_TEST_LINK using '//127.0.0.1:1521/$DB_SERVICE_NAME';
+          connect / as sysdba
+          alter session set container = $DB_SERVICE_NAME;
+          revoke create database link from oracle_ci;
           exit
           SQL
       - name: Test Oracle operations

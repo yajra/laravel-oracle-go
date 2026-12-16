@@ -45,6 +45,40 @@ func TestModelMapping(t *testing.T) {
 	}
 }
 
+func TestQualifiedKeyName(t *testing.T) {
+	for table, want := range map[string]string{
+		"":                           "articles.post_key",
+		"staff":                      "staff.post_key",
+		"staff@remote":               "staff.post_key@remote",
+		"hr.staff@east.example":      "hr.staff.post_key@east.example",
+		"hr.staff@east.example as s": "s.post_key",
+	} {
+		key, err := (oracle.Model[customPost]{Table: table}).QualifiedKeyName()
+		if err != nil || key != want {
+			t.Errorf("%q: key %q, want %q: %v", table, key, want, err)
+		}
+	}
+	if _, err := (oracle.Model[struct{ Value string }]{}).QualifiedKeyName(); err == nil {
+		t.Fatal("accepted a model without an ID")
+	}
+	c := oracle.DefaultConfig()
+	c.Prefix, c.SchemaPrefix = "web_", "app"
+	for _, tc := range []struct {
+		q    oracle.Query
+		want string
+	}{
+		{c.Table("users@remote").Select("users.id@remote"), `select "WEB_USERS"."ID"@"REMOTE" from "APP"."WEB_USERS"@"REMOTE"`},
+		{c.Table("hr.staff@east.example").Select("hr.staff.post_key@east.example"), `select "HR"."WEB_STAFF"."POST_KEY"@"EAST.EXAMPLE" from "HR"."WEB_STAFF"@"EAST.EXAMPLE"`},
+		{c.Table("staff as s").Select("s.id").Join("hr.staff@east.example e", "s.id", "=", "e.id"), `select "WEB_S"."ID" from "APP"."WEB_STAFF" "WEB_S" inner join "HR"."WEB_STAFF"@"EAST.EXAMPLE" "WEB_E" on "WEB_S"."ID" = "WEB_E"."ID"`},
+		{c.Table("users").Select("address@home"), `select "ADDRESS@HOME" from "APP"."WEB_USERS"`},
+		{c.Table(`users@bad"link`), `select * from "APP"."WEB_USERS@BAD""LINK"`},
+	} {
+		if sql, _, err := tc.q.ToSQL(); err != nil || sql != tc.want {
+			t.Errorf("%s, want %s: %v", sql, tc.want, err)
+		}
+	}
+}
+
 func TestOptionalValues(t *testing.T) {
 	q := oracle.DefaultConfig().Table("posts")
 	var absent *validation.Sometimes[int]

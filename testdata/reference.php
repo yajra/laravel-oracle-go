@@ -4,6 +4,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Yajra\Oci8\Connectors\OracleConnector;
 use Yajra\Oci8\Oci8Connection;
 use Yajra\Oci8\Schema\OracleBlueprint;
+use Yajra\Oci8\Tests\MultiBlob;
 
 if (PHP_SAPI !== 'cli') {
     exit(2);
@@ -28,6 +29,7 @@ foreach (['11g', '12c', '12cR2', '19c', '21c', '23ai', '26ai'] as $v) {
         }
     };
     $cases[$v]['sid'] = [$dsn->dsn($config), []];
+    $cases[$v]['linkedKey'] = [(new MultiBlob)->setTable('users@remote')->getQualifiedKeyName(), []];
     $cases[$v]['cluster'] = [$dsn->dsn([...$config, 'host' => 'db, db2', 'service_name' => 'service', 'load_balance' => 'no']), []];
     $orders = $db->table('orders')->select('user_id')->where('status', 'open');
     $score = $db->table('scores')->select('score')->whereColumn('user_id', 'users.id')->where('status', 'published');

@@ -53,6 +53,8 @@ func TestPHPParity(t *testing.T) {
 			}
 			dsn, err := c.DSN()
 			check("sid", dsn, nil, err)
+			key, err := (oracle.Model[struct{ ID int64 }]{Table: "users@remote"}).QualifiedKeyName()
+			check("linkedKey", key, nil, err)
 			cluster := c
 			cluster.Host, cluster.ServiceName, cluster.LoadBalance = "db, db2", "service", "no"
 			dsn, err = cluster.DSN()

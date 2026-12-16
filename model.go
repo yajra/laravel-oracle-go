@@ -36,11 +36,11 @@ type modelMapping struct {
 	typ    reflect.Type
 }
 
-func (m Model[T]) mapping(ctx context.Context) (modelMapping, error) {
+func (m Model[T]) tableKey() (string, db.Field, error) {
 	t := reflect.TypeFor[T]()
 	key, err := model.KeyField(t)
 	if err != nil {
-		return modelMapping{}, err
+		return "", db.Field{}, err
 	}
 	name := m.Table
 	if name == "" {
@@ -50,15 +50,41 @@ func (m Model[T]) mapping(ctx context.Context) (modelMapping, error) {
 			name = db.TableName(t.Name())
 		}
 	}
-	mapping := modelMapping{q: From(ctx).Table(name), typ: t, fields: db.Fields(t)}
-	for _, f := range mapping.fields {
-		if slices.Equal(f.Index, key.Index) {
-			mapping.key = f
-		}
-		mapping.q = mapping.q.AddSelect(f.Column)
+	if strings.TrimSpace(name) == "" {
+		return "", db.Field{}, errors.New("oracle: missing table name")
 	}
-	if mapping.key.Column == "" {
-		return modelMapping{}, errors.New("oracle: a model needs a mapped ID field")
+	for _, f := range db.Fields(t) {
+		if f.Column != "" && slices.Equal(f.Index, key.Index) {
+			return name, f, nil
+		}
+	}
+	return "", db.Field{}, errors.New("oracle: a model needs a mapped ID field")
+}
+
+// QualifiedKeyName returns the logical name for Select, Where or OrderBy.
+// As in Laravel OCI8, users@remote has the qualified key users.id@remote.
+func (m Model[T]) QualifiedKeyName() (string, error) {
+	name, key, err := m.tableKey()
+	if err != nil {
+		return "", err
+	}
+	table, as := tableAlias(name)
+	if as != "" {
+		return as + "." + key.Column, nil
+	}
+	base, suffix := splitLink(table)
+	return base + "." + key.Column + suffix, nil
+}
+
+func (m Model[T]) mapping(ctx context.Context) (modelMapping, error) {
+	name, key, err := m.tableKey()
+	if err != nil {
+		return modelMapping{}, err
+	}
+	t := reflect.TypeFor[T]()
+	mapping := modelMapping{q: From(ctx).Table(name), key: key, typ: t, fields: db.Fields(t)}
+	for _, f := range mapping.fields {
+		mapping.q = mapping.q.AddSelect(f.Column)
 	}
 	return mapping, mapping.q.err
 }

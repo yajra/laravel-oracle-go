@@ -153,19 +153,21 @@ rule.Field(&form.Members, oracle.Exists("users", "email").Where("status", "activ
 
 ## Schema and sequences
 
-Run schema operations outside `db.Transaction`. Laravel's default migrator emits its own dialect-specific SQL for its tracking table, so call this schema service directly from an application command.
+Run schema operations outside `db.Transaction`. Write the schema change as a function that takes a Laravel context.
 
 ```go
-schema := oracle.From(ctx).Schema()
-err := schema.Create(ctx, "jobs", func(t *oracle.Blueprint) {
-    t.ID()
-    t.String("name", 80)
-    t.Integer("hits").Default(0)
-    t.JSON("settings").Nullable()
-    t.Binary("payload").Nullable()
-    t.Timestamps()
-    t.Unique("", "name")
-})
+func createJobs(ctx context.Context) error {
+    schema := oracle.From(ctx).Schema()
+    return schema.Create(ctx, "jobs", func(t *oracle.Blueprint) {
+        t.ID()
+        t.String("name", 80)
+        t.Integer("hits").Default(0)
+        t.JSON("settings").Nullable()
+        t.Binary("payload").Nullable()
+        t.Timestamps()
+        t.Unique("", "name")
+    })
+}
 ```
 
 - `ID` uses a sequence and trigger on 11g and an identity on 12c+. The default object name limit is 30 bytes. Set `ORA_MAX_NAME_LEN=128` on servers supporting long identifiers. Multi-column names with more than two columns use a stable hash suffix.
@@ -173,6 +175,24 @@ err := schema.Create(ctx, "jobs", func(t *oracle.Blueprint) {
 - `Geometry`, `Geography` and `SpatialIndex` use Oracle Spatial. Only the owner can register metadata. A subsequent index preserves existing SRID and bounds. `Drop`, `DropIfExists` and `DropColumns` remove the owner's corresponding entries after successful DDL. Select scalar spatial attributes or convert them to WKT.
 - Inspect objects using `Tables`, `Views`, `Types`, `Columns`, `Indexes` and `ForeignKeys`. `CreateSQL` and `AlterSQL` return the planned statements without connecting. Each statement can commit independently. On a later failure inspect the reported step before retrying.
 - `CreateSequence`, `NextValue`, `CurrentValue` and `DropSequence` expose sequences directly. Pair NEXTVAL and CURRVAL in the same transaction to guarantee the same Oracle session.
+
+### Running migrations
+
+Laravel's default migrator generates its own tracking-table SQL. For Oracle, add the command below to the application's options before starting the Laravel CLI. Include only migrations written for the selected Oracle connection.
+
+```go
+steps := []db.Migration{
+    {Name: "2026_12_01_000001_create_jobs", NoTransaction: true, Run: createJobs},
+}
+opts.Migrations = append(opts.Migrations, steps...)
+opts.Commands = append(opts.Commands, oracle.Migrator{Migrations: opts.Migrations})
+```
+
+Run `oracle:migrate` with your application's CLI. To include package migrations, collect `steps, err := laravel.Migrations(opts)` and handle the error before passing the combined list to the command. In an application context you can also call `n, err := (oracle.Migrator{Migrations: steps}).Migrate(ctx)` directly.
+
+The runner sorts by name and records successful steps in the prefixed `migrations` table. The optional `Table` field changes its name. Each step locks the tracking table and checks again for a completed record. A competing writer receives ORA-00054. Successful steps in a run share a batch number. A failed data change rolls back with its record and leaves earlier steps intact.
+
+**Set `NoTransaction: true` for DDL.** The runner holds the lock on one writer connection while schema changes use another. Allow at least two connections. Oracle can commit part of a schema change before it fails. Check the database and make the step safe to retry before running it again.
 
 ### Export and reset
 

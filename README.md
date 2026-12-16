@@ -1,6 +1,10 @@
 # Oracle for Laravel for Go
 
+[![CI](https://github.com/yajra/laravel-oracle-go/actions/workflows/ci.yml/badge.svg)](https://github.com/yajra/laravel-oracle-go/actions/workflows/ci.yml)
+
 Use Oracle as a default or named database in [Laravel for Go v0.3.0](https://github.com/laravel/go-framework/tree/v0.3.0). The module ports the Oracle behavior of [Laravel OCI8 at 033cbd6](https://github.com/yajra/laravel-oci8/tree/033cbd6b0cb4aba11f04101544e376ceeaab7ba1). Laravel owns the connection pools, transactions and query listeners. The `oci` adapter uses [godror](https://github.com/godror/godror) and Oracle Client.
+
+See the [Laravel OCI8 compatibility guide](docs/compatibility.md) for the corresponding Go calls, tested Oracle versions and differences that affect applications.
 
 ## Installation
 
@@ -229,9 +233,26 @@ The runner sorts by name and records successful steps in the prefixed `migration
 
 ## Verification
 
-Run `go mod tidy -diff`, `go vet ./...` and `go test -race ./...` with `GOWORK=off`. Set `ORACLE_TEST_URL` to a dedicated disposable schema and `DB_SERVER_VERSION` to the database version. The live suite targets Oracle 21c and 26ai. Give this user quota and CREATE SESSION, TABLE, VIEW, PROCEDURE, SEQUENCE and TRIGGER privileges. The Oracle Text case uses CTXAPP. Set `ORACLE_TEST_ALT_URL` to a second disposable schema for cross-schema Spatial tests. Without a primary URL the live suite skips. Without the second URL only the cross-schema test skips. Run the same Go checks in `examples/laravel` to include the HTTP application. To exercise destructive schema resets, set `ORACLE_TEST_RESET_URL` to a **third, empty, disposable** account with the same privileges plus CREATE TYPE. The suite checks that this schema is empty before use. Set `ORACLE_TEST_TOOLS=1` for the table export test. Add `ORACLE_TEST_OWNER_DUMP=1` on a full installation with the reset account to check schema export.
+Run these checks from the module root. The example is a separate Go module.
 
-The default suite reads `testdata/php.json` without PHP. To regenerate the reference, run `php testdata/reference.php /path/to/laravel-oci8/vendor/autoload.php` with Laravel 13 installed at the linked revision.
+```sh
+export GOWORK=off
+go mod tidy -diff && go mod verify && go vet ./... && go test -race ./...
+(cd examples/laravel && go mod tidy -diff && go mod verify && go vet ./... && go test -race ./...)
+```
+
+The default suite reads `testdata/php.json` without PHP. The [reference and round-trip instructions](docs/compatibility.md#reproduce-the-comparison) explain how to compare a Laravel 13 checkout directly.
+
+The live suite targets Oracle 21c and 26ai. Use dedicated, disposable accounts. Set `DB_SERVER_VERSION` to your server version. Each account needs a tablespace quota and CREATE SESSION. The primary account needs CREATE TABLE, VIEW, PROCEDURE, SEQUENCE and TRIGGER. The Oracle Text cases also use CTXAPP.
+
+| Environment variable | Tests enabled |
+| --- | --- |
+| `ORACLE_TEST_URL` | Main Oracle URL for live driver, query, schema, model and HTTP tests |
+| `ORACLE_TEST_ALT_URL` | Second Oracle URL for named connections, replicas and cross-schema Spatial tests. Grant CREATE TABLE. |
+| `ORACLE_TEST_RESET_URL` | **Destructive** resets and constraint restoration on a third, empty account. Grant CREATE TABLE, VIEW, SEQUENCE, TRIGGER and TYPE. The test refuses a nonempty schema. |
+| `ORACLE_TEST_TOOLS=1` | Table export and import with Oracle Client `exp` and `imp` |
+| `ORACLE_TEST_OWNER_DUMP=1` | Full owner export and import on the reset account with those tools and a full database installation |
+| `LARAVEL_OCI8_DIR` | Optional absolute path to a trusted PHP source checkout for the two-way model test |
 
 ## Maintainer releases
 

@@ -1,0 +1,1057 @@
+{
+    "11g": {
+        "sid": [
+            "(DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db)(PORT = 1521)) (CONNECT_TIMEOUT = 8) (CONNECT_DATA =(SID = xe)))",
+            []
+        ],
+        "cluster": [
+            "(DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db)(PORT = 1521))(ADDRESS = (PROTOCOL = TCP)(HOST = db2)(PORT = 1521)) (LOAD_BALANCE = no) (FAILOVER = on) (CONNECT_TIMEOUT = 8) (CONNECT_DATA = (SERVER = DEDICATED) (SERVICE_NAME = service)))",
+            []
+        ],
+        "page": [
+            "select t2.\"ID\", t2.\"EMAIL\" from ( select rownum AS \"rn\", t1.* from (select \"ID\", \"EMAIL\" from \"USERS\" where upper(\"NAME\") like upper(?) order by \"ID\" asc) t1 ) t2 where t2.\"rn\" between 2 and 3",
+            [
+                "A%"
+            ]
+        ],
+        "single": [
+            "select * from (select * from \"USERS\" where \"ID\" = ?) where rownum = 1",
+            [
+                7
+            ]
+        ],
+        "offset": [
+            "select t2.* from ( select rownum AS \"rn\", t1.* from (select * from \"USERS\" order by \"ID\" desc) t1 ) t2 where t2.\"rn\" >= 5",
+            []
+        ],
+        "null": [
+            "select * from \"USERS\" where \"DELETED_AT\" is null and 1 = 1",
+            []
+        ],
+        "zero": [
+            "select t2.* from ( select rownum AS \"rn\", t1.* from (select * from \"USERS\" where 0 = 1) t1 ) t2 where t2.\"rn\" between 1 and 0",
+            []
+        ],
+        "alias": [
+            "select t2.\"USER_ID\", t2.\"NAME\" from ( select rownum AS \"rn\", t1.* from (select \"U\".\"ID\" as \"USER_ID\", \"U\".\"NAME\" from \"SALES\".\"USERS\" \"U\" where \"U\".\"ID\" in (?, ?)) t1 ) t2 where t2.\"rn\" between 1 and 2",
+            [
+                2,
+                8
+            ]
+        ],
+        "date": [
+            "select * from \"USERS\" where trunc(\"CREATED_AT\") = to_date(?, 'YYYY-MM-DD') and TO_CHAR(\"CREATED_AT\", 'HH24:MI') >= ? and extract (year from \"UPDATED_AT\") = ?",
+            [
+                "2024-01-10",
+                "18:20",
+                2025
+            ]
+        ],
+        "regex": [
+            "select * from \"USERS\" where REGEXP_LIKE(\"NAME\", ?, 'i') and not REGEXP_LIKE(\"NAME\", ?)",
+            [
+                "a.*",
+                "b"
+            ]
+        ],
+        "group": [
+            "select \"ORG_ID\" from \"USERS\" group by \"ORG_ID\" having \"ORG_ID\" > ? order by \"ORG_ID\" asc",
+            [
+                1
+            ]
+        ],
+        "join": [
+            "select \"U\".\"ID\", \"O\".\"TOTAL\" from \"USERS\" \"U\" left join \"ORDERS\" \"O\" on \"U\".\"ID\" = \"O\".\"USER_ID\"",
+            []
+        ],
+        "or": [
+            "select * from \"USERS\" where \"ACTIVE\" = ? and (\"ID\" < ? or \"ID\" > ?)",
+            [
+                1,
+                5,
+                10
+            ]
+        ],
+        "lock": [
+            "select * from (select * from \"USERS\" where \"ID\" = ?) where rownum = 1 for update",
+            [
+                1
+            ]
+        ],
+        "union": [
+            "select t2.\"ID\" from ( select rownum AS \"rn\", t1.* from ((select \"ID\" from \"USERS\" where \"ID\" < ?) union all (select \"ID\" from \"STAFF\") order by \"ID\" asc) t1 ) t2 where t2.\"rn\" between 3 and 6",
+            [
+                2
+            ]
+        ],
+        "nullSafe": [
+            "select * from \"USERS\" where DECODE(\"A\", ?, 1, 0) = 1",
+            [
+                "x"
+            ]
+        ],
+        "text": [
+            "select * from \"USERS\" where CONTAINS(\"BODY\", ?, 1) > 0",
+            [
+                "sample"
+            ]
+        ],
+        "insert": [
+            "insert into \"JOBS\" (\"ID\", \"NAME\") select ?, ? from dual union all select ?, ? from dual",
+            [
+                1,
+                "alpha",
+                2,
+                "beta"
+            ]
+        ],
+        "merge": [
+            "merge into \"JOBS\" using (select ? as \"ID\", ? as \"NAME\" from dual union all select ? as \"ID\", ? as \"NAME\" from dual) \"LARAVEL_SOURCE\" on (\"LARAVEL_SOURCE\".\"ID\" = \"JOBS\".\"ID\") when matched then update set \"NAME\" = \"LARAVEL_SOURCE\".\"NAME\" when not matched then insert (\"ID\", \"NAME\") values (\"LARAVEL_SOURCE\".\"ID\", \"LARAVEL_SOURCE\".\"NAME\")",
+            [
+                1,
+                "alpha",
+                2,
+                "beta"
+            ]
+        ],
+        "ignore": [
+            "merge into \"JOBS\" using (select ? as \"ID\", ? as \"NAME\" from dual union all select ? as \"ID\", ? as \"NAME\" from dual) \"LARAVEL_SOURCE\" on (\"LARAVEL_SOURCE\".\"ID\" = \"JOBS\".\"ID\" and \"LARAVEL_SOURCE\".\"NAME\" = \"JOBS\".\"NAME\") when not matched then insert (\"ID\", \"NAME\") values (\"LARAVEL_SOURCE\".\"ID\", \"LARAVEL_SOURCE\".\"NAME\")",
+            [
+                1,
+                "alpha",
+                2,
+                "beta"
+            ]
+        ],
+        "proc": [
+            "begin pkg.run(:id,:name,:cursor); end;",
+            []
+        ],
+        "ddl": [
+            "create table \"JOBS\" ( \"ID\" number(19,0) not null, \"NAME\" varchar2(50) not null, \"SETTINGS\" clob null, \"PAYLOAD\" blob null, constraint \"JOBS_ID_PK\" primary key ( \"ID\" ) )",
+            []
+        ]
+    },
+    "12c": {
+        "sid": [
+            "(DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db)(PORT = 1521)) (CONNECT_TIMEOUT = 8) (RETRY_COUNT = 3) (RETRY_DELAY = 1) (TRANSPORT_CONNECT_TIMEOUT = 60) (CONNECT_DATA =(SID = xe)))",
+            []
+        ],
+        "cluster": [
+            "(DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db)(PORT = 1521))(ADDRESS = (PROTOCOL = TCP)(HOST = db2)(PORT = 1521)) (LOAD_BALANCE = no) (FAILOVER = on) (CONNECT_TIMEOUT = 8) (RETRY_COUNT = 3) (RETRY_DELAY = 1) (TRANSPORT_CONNECT_TIMEOUT = 60) (CONNECT_DATA = (SERVER = DEDICATED) (SERVICE_NAME = service)))",
+            []
+        ],
+        "page": [
+            "select /*+ FIRST_ROWS(2) */ \"ID\", \"EMAIL\" from \"USERS\" where upper(\"NAME\") like upper(?) order by \"ID\" asc offset 1 rows fetch next 2 rows only",
+            [
+                "A%"
+            ]
+        ],
+        "single": [
+            "select /*+ FIRST_ROWS(1) */ * from \"USERS\" where \"ID\" = ? offset 0 rows fetch next 1 rows only",
+            [
+                7
+            ]
+        ],
+        "offset": [
+            "select * from \"USERS\" order by \"ID\" desc offset 4 rows",
+            []
+        ],
+        "null": [
+            "select * from \"USERS\" where \"DELETED_AT\" is null and 1 = 1",
+            []
+        ],
+        "zero": [
+            "select /*+ FIRST_ROWS(0) */ * from \"USERS\" where 0 = 1 offset 0 rows fetch next 0 rows only",
+            []
+        ],
+        "alias": [
+            "select /*+ FIRST_ROWS(2) */ \"U\".\"ID\" as \"USER_ID\", \"U\".\"NAME\" from \"SALES\".\"USERS\" \"U\" where \"U\".\"ID\" in (?, ?) offset 0 rows fetch next 2 rows only",
+            [
+                2,
+                8
+            ]
+        ],
+        "date": [
+            "select * from \"USERS\" where trunc(\"CREATED_AT\") = to_date(?, 'YYYY-MM-DD') and TO_CHAR(\"CREATED_AT\", 'HH24:MI') >= ? and extract (year from \"UPDATED_AT\") = ?",
+            [
+                "2024-01-10",
+                "18:20",
+                2025
+            ]
+        ],
+        "regex": [
+            "select * from \"USERS\" where REGEXP_LIKE(\"NAME\", ?, 'i') and not REGEXP_LIKE(\"NAME\", ?)",
+            [
+                "a.*",
+                "b"
+            ]
+        ],
+        "group": [
+            "select \"ORG_ID\" from \"USERS\" group by \"ORG_ID\" having \"ORG_ID\" > ? order by \"ORG_ID\" asc",
+            [
+                1
+            ]
+        ],
+        "join": [
+            "select \"U\".\"ID\", \"O\".\"TOTAL\" from \"USERS\" \"U\" left join \"ORDERS\" \"O\" on \"U\".\"ID\" = \"O\".\"USER_ID\"",
+            []
+        ],
+        "or": [
+            "select * from \"USERS\" where \"ACTIVE\" = ? and (\"ID\" < ? or \"ID\" > ?)",
+            [
+                1,
+                5,
+                10
+            ]
+        ],
+        "lock": [
+            "select * from (select * from \"USERS\" where \"ID\" = ?) where rownum = 1 for update",
+            [
+                1
+            ]
+        ],
+        "union": [
+            "(select \"ID\" from \"USERS\" where \"ID\" < ?) union all (select \"ID\" from \"STAFF\") order by \"ID\" asc offset 2 rows fetch next 4 rows only",
+            [
+                2
+            ]
+        ],
+        "nullSafe": [
+            "select * from \"USERS\" where DECODE(\"A\", ?, 1, 0) = 1",
+            [
+                "x"
+            ]
+        ],
+        "text": [
+            "select * from \"USERS\" where CONTAINS(\"BODY\", ?, 1) > 0",
+            [
+                "sample"
+            ]
+        ],
+        "json": [
+            "select json_value(\"DATA\", '$.\"name\"') as \"NAME\" from \"USERS\" where json_exists(\"DATA\", '$.\"nested\".\"key\"') and (SELECT COUNT(*) FROM JSON_TABLE(\"DATA\", '$.\"items\"[*]' COLUMNS (val PATH '$')) ) > ?",
+            [
+                1
+            ]
+        ],
+        "contains": [
+            "select * from \"USERS\" where EXISTS (SELECT 1 FROM JSON_TABLE(\"DATA\", '$.items[*]' COLUMNS (value VARCHAR2(4000) PATH '$')) jt WHERE jt.value IN (?, ?) HAVING COUNT(DISTINCT jt.value) = 2)",
+            [
+                "a",
+                "b"
+            ]
+        ],
+        "insert": [
+            "insert into \"JOBS\" (\"ID\", \"NAME\") select ?, ? from dual union all select ?, ? from dual",
+            [
+                1,
+                "alpha",
+                2,
+                "beta"
+            ]
+        ],
+        "merge": [
+            "merge into \"JOBS\" using (select ? as \"ID\", ? as \"NAME\" from dual union all select ? as \"ID\", ? as \"NAME\" from dual) \"LARAVEL_SOURCE\" on (\"LARAVEL_SOURCE\".\"ID\" = \"JOBS\".\"ID\") when matched then update set \"NAME\" = \"LARAVEL_SOURCE\".\"NAME\" when not matched then insert (\"ID\", \"NAME\") values (\"LARAVEL_SOURCE\".\"ID\", \"LARAVEL_SOURCE\".\"NAME\")",
+            [
+                1,
+                "alpha",
+                2,
+                "beta"
+            ]
+        ],
+        "ignore": [
+            "merge into \"JOBS\" using (select ? as \"ID\", ? as \"NAME\" from dual union all select ? as \"ID\", ? as \"NAME\" from dual) \"LARAVEL_SOURCE\" on (\"LARAVEL_SOURCE\".\"ID\" = \"JOBS\".\"ID\" and \"LARAVEL_SOURCE\".\"NAME\" = \"JOBS\".\"NAME\") when not matched then insert (\"ID\", \"NAME\") values (\"LARAVEL_SOURCE\".\"ID\", \"LARAVEL_SOURCE\".\"NAME\")",
+            [
+                1,
+                "alpha",
+                2,
+                "beta"
+            ]
+        ],
+        "proc": [
+            "begin pkg.run(:id,:name,:cursor); end;",
+            []
+        ],
+        "ddl": [
+            "create table \"JOBS\" ( \"ID\" number(19,0) generated by default on null as identity, \"NAME\" varchar2(50) not null, \"SETTINGS\" clob null check (\"SETTINGS\" is json), \"PAYLOAD\" blob null, constraint \"JOBS_ID_PK\" primary key ( \"ID\" ) )",
+            []
+        ]
+    },
+    "12cR2": {
+        "sid": [
+            "(DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db)(PORT = 1521)) (CONNECT_TIMEOUT = 8) (RETRY_COUNT = 3) (RETRY_DELAY = 1) (TRANSPORT_CONNECT_TIMEOUT = 60) (CONNECT_DATA =(SID = xe)))",
+            []
+        ],
+        "cluster": [
+            "(DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db)(PORT = 1521))(ADDRESS = (PROTOCOL = TCP)(HOST = db2)(PORT = 1521)) (LOAD_BALANCE = no) (FAILOVER = on) (CONNECT_TIMEOUT = 8) (RETRY_COUNT = 3) (RETRY_DELAY = 1) (TRANSPORT_CONNECT_TIMEOUT = 60) (CONNECT_DATA = (SERVER = DEDICATED) (SERVICE_NAME = service)))",
+            []
+        ],
+        "page": [
+            "select /*+ FIRST_ROWS(2) */ \"ID\", \"EMAIL\" from \"USERS\" where \"NAME\" like ? COLLATE BINARY_CI order by \"ID\" asc offset 1 rows fetch next 2 rows only",
+            [
+                "A%"
+            ]
+        ],
+        "single": [
+            "select /*+ FIRST_ROWS(1) */ * from \"USERS\" where \"ID\" = ? offset 0 rows fetch next 1 rows only",
+            [
+                7
+            ]
+        ],
+        "offset": [
+            "select * from \"USERS\" order by \"ID\" desc offset 4 rows",
+            []
+        ],
+        "null": [
+            "select * from \"USERS\" where \"DELETED_AT\" is null and 1 = 1",
+            []
+        ],
+        "zero": [
+            "select /*+ FIRST_ROWS(0) */ * from \"USERS\" where 0 = 1 offset 0 rows fetch next 0 rows only",
+            []
+        ],
+        "alias": [
+            "select /*+ FIRST_ROWS(2) */ \"U\".\"ID\" as \"USER_ID\", \"U\".\"NAME\" from \"SALES\".\"USERS\" \"U\" where \"U\".\"ID\" in (?, ?) offset 0 rows fetch next 2 rows only",
+            [
+                2,
+                8
+            ]
+        ],
+        "date": [
+            "select * from \"USERS\" where trunc(\"CREATED_AT\") = to_date(?, 'YYYY-MM-DD') and TO_CHAR(\"CREATED_AT\", 'HH24:MI') >= ? and extract (year from \"UPDATED_AT\") = ?",
+            [
+                "2024-01-10",
+                "18:20",
+                2025
+            ]
+        ],
+        "regex": [
+            "select * from \"USERS\" where REGEXP_LIKE(\"NAME\", ?, 'i') and not REGEXP_LIKE(\"NAME\", ?)",
+            [
+                "a.*",
+                "b"
+            ]
+        ],
+        "group": [
+            "select \"ORG_ID\" from \"USERS\" group by \"ORG_ID\" having \"ORG_ID\" > ? order by \"ORG_ID\" asc",
+            [
+                1
+            ]
+        ],
+        "join": [
+            "select \"U\".\"ID\", \"O\".\"TOTAL\" from \"USERS\" \"U\" left join \"ORDERS\" \"O\" on \"U\".\"ID\" = \"O\".\"USER_ID\"",
+            []
+        ],
+        "or": [
+            "select * from \"USERS\" where \"ACTIVE\" = ? and (\"ID\" < ? or \"ID\" > ?)",
+            [
+                1,
+                5,
+                10
+            ]
+        ],
+        "lock": [
+            "select * from (select * from \"USERS\" where \"ID\" = ?) where rownum = 1 for update",
+            [
+                1
+            ]
+        ],
+        "union": [
+            "(select \"ID\" from \"USERS\" where \"ID\" < ?) union all (select \"ID\" from \"STAFF\") order by \"ID\" asc offset 2 rows fetch next 4 rows only",
+            [
+                2
+            ]
+        ],
+        "nullSafe": [
+            "select * from \"USERS\" where DECODE(\"A\", ?, 1, 0) = 1",
+            [
+                "x"
+            ]
+        ],
+        "text": [
+            "select * from \"USERS\" where CONTAINS(\"BODY\", ?, 1) > 0",
+            [
+                "sample"
+            ]
+        ],
+        "json": [
+            "select json_value(\"DATA\", '$.\"name\"') as \"NAME\" from \"USERS\" where json_exists(\"DATA\", '$.\"nested\".\"key\"') and (SELECT COUNT(*) FROM JSON_TABLE(\"DATA\", '$.\"items\"[*]' COLUMNS (val PATH '$')) ) > ?",
+            [
+                1
+            ]
+        ],
+        "contains": [
+            "select * from \"USERS\" where EXISTS (SELECT 1 FROM JSON_TABLE(\"DATA\", '$.items[*]' COLUMNS (value VARCHAR2(4000) PATH '$')) jt WHERE jt.value IN (?, ?) HAVING COUNT(DISTINCT jt.value) = 2)",
+            [
+                "a",
+                "b"
+            ]
+        ],
+        "insert": [
+            "insert into \"JOBS\" (\"ID\", \"NAME\") select ?, ? from dual union all select ?, ? from dual",
+            [
+                1,
+                "alpha",
+                2,
+                "beta"
+            ]
+        ],
+        "merge": [
+            "merge into \"JOBS\" using (select ? as \"ID\", ? as \"NAME\" from dual union all select ? as \"ID\", ? as \"NAME\" from dual) \"LARAVEL_SOURCE\" on (\"LARAVEL_SOURCE\".\"ID\" = \"JOBS\".\"ID\") when matched then update set \"NAME\" = \"LARAVEL_SOURCE\".\"NAME\" when not matched then insert (\"ID\", \"NAME\") values (\"LARAVEL_SOURCE\".\"ID\", \"LARAVEL_SOURCE\".\"NAME\")",
+            [
+                1,
+                "alpha",
+                2,
+                "beta"
+            ]
+        ],
+        "ignore": [
+            "merge into \"JOBS\" using (select ? as \"ID\", ? as \"NAME\" from dual union all select ? as \"ID\", ? as \"NAME\" from dual) \"LARAVEL_SOURCE\" on (\"LARAVEL_SOURCE\".\"ID\" = \"JOBS\".\"ID\" and \"LARAVEL_SOURCE\".\"NAME\" = \"JOBS\".\"NAME\") when not matched then insert (\"ID\", \"NAME\") values (\"LARAVEL_SOURCE\".\"ID\", \"LARAVEL_SOURCE\".\"NAME\")",
+            [
+                1,
+                "alpha",
+                2,
+                "beta"
+            ]
+        ],
+        "proc": [
+            "begin pkg.run(:id,:name,:cursor); end;",
+            []
+        ],
+        "ddl": [
+            "create table \"JOBS\" ( \"ID\" number(19,0) generated by default on null as identity, \"NAME\" varchar2(50) not null, \"SETTINGS\" clob null check (\"SETTINGS\" is json), \"PAYLOAD\" blob null, constraint \"JOBS_ID_PK\" primary key ( \"ID\" ) )",
+            []
+        ]
+    },
+    "19c": {
+        "sid": [
+            "(DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db)(PORT = 1521)) (CONNECT_TIMEOUT = 8) (RETRY_COUNT = 3) (RETRY_DELAY = 1) (TRANSPORT_CONNECT_TIMEOUT = 60) (EXPIRE_TIME = 5) (CONNECT_DATA =(SID = xe)))",
+            []
+        ],
+        "cluster": [
+            "(DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db)(PORT = 1521))(ADDRESS = (PROTOCOL = TCP)(HOST = db2)(PORT = 1521)) (LOAD_BALANCE = no) (FAILOVER = on) (CONNECT_TIMEOUT = 8) (RETRY_COUNT = 3) (RETRY_DELAY = 1) (TRANSPORT_CONNECT_TIMEOUT = 60) (EXPIRE_TIME = 5) (CONNECT_DATA = (SERVER = DEDICATED) (SERVICE_NAME = service)))",
+            []
+        ],
+        "page": [
+            "select /*+ FIRST_ROWS(2) */ \"ID\", \"EMAIL\" from \"USERS\" where \"NAME\" like ? COLLATE BINARY_CI order by \"ID\" asc offset 1 rows fetch next 2 rows only",
+            [
+                "A%"
+            ]
+        ],
+        "single": [
+            "select /*+ FIRST_ROWS(1) */ * from \"USERS\" where \"ID\" = ? offset 0 rows fetch next 1 rows only",
+            [
+                7
+            ]
+        ],
+        "offset": [
+            "select * from \"USERS\" order by \"ID\" desc offset 4 rows",
+            []
+        ],
+        "null": [
+            "select * from \"USERS\" where \"DELETED_AT\" is null and 1 = 1",
+            []
+        ],
+        "zero": [
+            "select /*+ FIRST_ROWS(0) */ * from \"USERS\" where 0 = 1 offset 0 rows fetch next 0 rows only",
+            []
+        ],
+        "alias": [
+            "select /*+ FIRST_ROWS(2) */ \"U\".\"ID\" as \"USER_ID\", \"U\".\"NAME\" from \"SALES\".\"USERS\" \"U\" where \"U\".\"ID\" in (?, ?) offset 0 rows fetch next 2 rows only",
+            [
+                2,
+                8
+            ]
+        ],
+        "date": [
+            "select * from \"USERS\" where trunc(\"CREATED_AT\") = to_date(?, 'YYYY-MM-DD') and TO_CHAR(\"CREATED_AT\", 'HH24:MI') >= ? and extract (year from \"UPDATED_AT\") = ?",
+            [
+                "2024-01-10",
+                "18:20",
+                2025
+            ]
+        ],
+        "regex": [
+            "select * from \"USERS\" where REGEXP_LIKE(\"NAME\", ?, 'i') and not REGEXP_LIKE(\"NAME\", ?)",
+            [
+                "a.*",
+                "b"
+            ]
+        ],
+        "group": [
+            "select \"ORG_ID\" from \"USERS\" group by \"ORG_ID\" having \"ORG_ID\" > ? order by \"ORG_ID\" asc",
+            [
+                1
+            ]
+        ],
+        "join": [
+            "select \"U\".\"ID\", \"O\".\"TOTAL\" from \"USERS\" \"U\" left join \"ORDERS\" \"O\" on \"U\".\"ID\" = \"O\".\"USER_ID\"",
+            []
+        ],
+        "or": [
+            "select * from \"USERS\" where \"ACTIVE\" = ? and (\"ID\" < ? or \"ID\" > ?)",
+            [
+                1,
+                5,
+                10
+            ]
+        ],
+        "lock": [
+            "select * from (select * from \"USERS\" where \"ID\" = ?) where rownum = 1 for update",
+            [
+                1
+            ]
+        ],
+        "union": [
+            "(select \"ID\" from \"USERS\" where \"ID\" < ?) union all (select \"ID\" from \"STAFF\") order by \"ID\" asc offset 2 rows fetch next 4 rows only",
+            [
+                2
+            ]
+        ],
+        "nullSafe": [
+            "select * from \"USERS\" where DECODE(\"A\", ?, 1, 0) = 1",
+            [
+                "x"
+            ]
+        ],
+        "text": [
+            "select * from \"USERS\" where CONTAINS(\"BODY\", ?, 1) > 0",
+            [
+                "sample"
+            ]
+        ],
+        "json": [
+            "select json_value(\"DATA\", '$.\"name\"') as \"NAME\" from \"USERS\" where json_exists(\"DATA\", '$.\"nested\".\"key\"') and (SELECT COUNT(*) FROM JSON_TABLE(\"DATA\", '$.\"items\"[*]' COLUMNS (val PATH '$')) ) > ?",
+            [
+                1
+            ]
+        ],
+        "contains": [
+            "select * from \"USERS\" where EXISTS (SELECT 1 FROM JSON_TABLE(\"DATA\", '$.items[*]' COLUMNS (value VARCHAR2(4000) PATH '$')) jt WHERE jt.value IN (?, ?) HAVING COUNT(DISTINCT jt.value) = 2)",
+            [
+                "a",
+                "b"
+            ]
+        ],
+        "insert": [
+            "insert into \"JOBS\" (\"ID\", \"NAME\") select ?, ? from dual union all select ?, ? from dual",
+            [
+                1,
+                "alpha",
+                2,
+                "beta"
+            ]
+        ],
+        "merge": [
+            "merge into \"JOBS\" using (select ? as \"ID\", ? as \"NAME\" from dual union all select ? as \"ID\", ? as \"NAME\" from dual) \"LARAVEL_SOURCE\" on (\"LARAVEL_SOURCE\".\"ID\" = \"JOBS\".\"ID\") when matched then update set \"NAME\" = \"LARAVEL_SOURCE\".\"NAME\" when not matched then insert (\"ID\", \"NAME\") values (\"LARAVEL_SOURCE\".\"ID\", \"LARAVEL_SOURCE\".\"NAME\")",
+            [
+                1,
+                "alpha",
+                2,
+                "beta"
+            ]
+        ],
+        "ignore": [
+            "merge into \"JOBS\" using (select ? as \"ID\", ? as \"NAME\" from dual union all select ? as \"ID\", ? as \"NAME\" from dual) \"LARAVEL_SOURCE\" on (\"LARAVEL_SOURCE\".\"ID\" = \"JOBS\".\"ID\" and \"LARAVEL_SOURCE\".\"NAME\" = \"JOBS\".\"NAME\") when not matched then insert (\"ID\", \"NAME\") values (\"LARAVEL_SOURCE\".\"ID\", \"LARAVEL_SOURCE\".\"NAME\")",
+            [
+                1,
+                "alpha",
+                2,
+                "beta"
+            ]
+        ],
+        "proc": [
+            "begin pkg.run(:id,:name,:cursor); end;",
+            []
+        ],
+        "ddl": [
+            "create table \"JOBS\" ( \"ID\" number(19,0) generated by default on null as identity, \"NAME\" varchar2(50) not null, \"SETTINGS\" clob null check (\"SETTINGS\" is json), \"PAYLOAD\" blob null, constraint \"JOBS_ID_PK\" primary key ( \"ID\" ) )",
+            []
+        ],
+        "jsonUpdate": [
+            "update \"JOBS\" set \"SETTINGS\" = json_transform(\"SETTINGS\", SET '$.\"theme\"' = ? FORMAT JSON) where \"ID\" = ?",
+            [
+                "true",
+                7
+            ]
+        ]
+    },
+    "21c": {
+        "sid": [
+            "(DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db)(PORT = 1521)) (CONNECT_TIMEOUT = 8) (RETRY_COUNT = 3) (RETRY_DELAY = 1) (TRANSPORT_CONNECT_TIMEOUT = 60) (EXPIRE_TIME = 5) (CONNECT_DATA =(SID = xe)))",
+            []
+        ],
+        "cluster": [
+            "(DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db)(PORT = 1521))(ADDRESS = (PROTOCOL = TCP)(HOST = db2)(PORT = 1521)) (LOAD_BALANCE = no) (FAILOVER = on) (CONNECT_TIMEOUT = 8) (RETRY_COUNT = 3) (RETRY_DELAY = 1) (TRANSPORT_CONNECT_TIMEOUT = 60) (EXPIRE_TIME = 5) (CONNECT_DATA = (SERVER = DEDICATED) (SERVICE_NAME = service)))",
+            []
+        ],
+        "page": [
+            "select /*+ FIRST_ROWS(2) */ \"ID\", \"EMAIL\" from \"USERS\" where \"NAME\" like ? COLLATE BINARY_CI order by \"ID\" asc offset 1 rows fetch next 2 rows only",
+            [
+                "A%"
+            ]
+        ],
+        "single": [
+            "select /*+ FIRST_ROWS(1) */ * from \"USERS\" where \"ID\" = ? offset 0 rows fetch next 1 rows only",
+            [
+                7
+            ]
+        ],
+        "offset": [
+            "select * from \"USERS\" order by \"ID\" desc offset 4 rows",
+            []
+        ],
+        "null": [
+            "select * from \"USERS\" where \"DELETED_AT\" is null and 1 = 1",
+            []
+        ],
+        "zero": [
+            "select /*+ FIRST_ROWS(0) */ * from \"USERS\" where 0 = 1 offset 0 rows fetch next 0 rows only",
+            []
+        ],
+        "alias": [
+            "select /*+ FIRST_ROWS(2) */ \"U\".\"ID\" as \"USER_ID\", \"U\".\"NAME\" from \"SALES\".\"USERS\" \"U\" where \"U\".\"ID\" in (?, ?) offset 0 rows fetch next 2 rows only",
+            [
+                2,
+                8
+            ]
+        ],
+        "date": [
+            "select * from \"USERS\" where trunc(\"CREATED_AT\") = to_date(?, 'YYYY-MM-DD') and TO_CHAR(\"CREATED_AT\", 'HH24:MI') >= ? and extract (year from \"UPDATED_AT\") = ?",
+            [
+                "2024-01-10",
+                "18:20",
+                2025
+            ]
+        ],
+        "regex": [
+            "select * from \"USERS\" where REGEXP_LIKE(\"NAME\", ?, 'i') and not REGEXP_LIKE(\"NAME\", ?)",
+            [
+                "a.*",
+                "b"
+            ]
+        ],
+        "group": [
+            "select \"ORG_ID\" from \"USERS\" group by \"ORG_ID\" having \"ORG_ID\" > ? order by \"ORG_ID\" asc",
+            [
+                1
+            ]
+        ],
+        "join": [
+            "select \"U\".\"ID\", \"O\".\"TOTAL\" from \"USERS\" \"U\" left join \"ORDERS\" \"O\" on \"U\".\"ID\" = \"O\".\"USER_ID\"",
+            []
+        ],
+        "or": [
+            "select * from \"USERS\" where \"ACTIVE\" = ? and (\"ID\" < ? or \"ID\" > ?)",
+            [
+                1,
+                5,
+                10
+            ]
+        ],
+        "lock": [
+            "select * from (select * from \"USERS\" where \"ID\" = ?) where rownum = 1 for update",
+            [
+                1
+            ]
+        ],
+        "union": [
+            "(select \"ID\" from \"USERS\" where \"ID\" < ?) union all (select \"ID\" from \"STAFF\") order by \"ID\" asc offset 2 rows fetch next 4 rows only",
+            [
+                2
+            ]
+        ],
+        "nullSafe": [
+            "select * from \"USERS\" where DECODE(\"A\", ?, 1, 0) = 1",
+            [
+                "x"
+            ]
+        ],
+        "text": [
+            "select * from \"USERS\" where CONTAINS(\"BODY\", ?, 1) > 0",
+            [
+                "sample"
+            ]
+        ],
+        "json": [
+            "select json_value(\"DATA\", '$.\"name\"') as \"NAME\" from \"USERS\" where json_exists(\"DATA\", '$.\"nested\".\"key\"') and (SELECT COUNT(*) FROM JSON_TABLE(\"DATA\", '$.\"items\"[*]' COLUMNS (val PATH '$')) ) > ?",
+            [
+                1
+            ]
+        ],
+        "contains": [
+            "select * from \"USERS\" where EXISTS (SELECT 1 FROM JSON_TABLE(\"DATA\", '$.items[*]' COLUMNS (value VARCHAR2(4000) PATH '$')) jt WHERE jt.value IN (?, ?) HAVING COUNT(DISTINCT jt.value) = 2)",
+            [
+                "a",
+                "b"
+            ]
+        ],
+        "insert": [
+            "insert into \"JOBS\" (\"ID\", \"NAME\") select ?, ? from dual union all select ?, ? from dual",
+            [
+                1,
+                "alpha",
+                2,
+                "beta"
+            ]
+        ],
+        "merge": [
+            "merge into \"JOBS\" using (select ? as \"ID\", ? as \"NAME\" from dual union all select ? as \"ID\", ? as \"NAME\" from dual) \"LARAVEL_SOURCE\" on (\"LARAVEL_SOURCE\".\"ID\" = \"JOBS\".\"ID\") when matched then update set \"NAME\" = \"LARAVEL_SOURCE\".\"NAME\" when not matched then insert (\"ID\", \"NAME\") values (\"LARAVEL_SOURCE\".\"ID\", \"LARAVEL_SOURCE\".\"NAME\")",
+            [
+                1,
+                "alpha",
+                2,
+                "beta"
+            ]
+        ],
+        "ignore": [
+            "merge into \"JOBS\" using (select ? as \"ID\", ? as \"NAME\" from dual union all select ? as \"ID\", ? as \"NAME\" from dual) \"LARAVEL_SOURCE\" on (\"LARAVEL_SOURCE\".\"ID\" = \"JOBS\".\"ID\" and \"LARAVEL_SOURCE\".\"NAME\" = \"JOBS\".\"NAME\") when not matched then insert (\"ID\", \"NAME\") values (\"LARAVEL_SOURCE\".\"ID\", \"LARAVEL_SOURCE\".\"NAME\")",
+            [
+                1,
+                "alpha",
+                2,
+                "beta"
+            ]
+        ],
+        "proc": [
+            "begin pkg.run(:id,:name,:cursor); end;",
+            []
+        ],
+        "ddl": [
+            "create table \"JOBS\" ( \"ID\" number(19,0) generated by default on null as identity, \"NAME\" varchar2(50) not null, \"SETTINGS\" json null, \"PAYLOAD\" blob null, constraint \"JOBS_ID_PK\" primary key ( \"ID\" ) )",
+            []
+        ],
+        "jsonUpdate": [
+            "update \"JOBS\" set \"SETTINGS\" = json_transform(\"SETTINGS\", SET '$.\"theme\"' = ? FORMAT JSON) where \"ID\" = ?",
+            [
+                "true",
+                7
+            ]
+        ]
+    },
+    "23ai": {
+        "sid": [
+            "(DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db)(PORT = 1521)) (CONNECT_TIMEOUT = 8) (RETRY_COUNT = 3) (RETRY_DELAY = 1) (TRANSPORT_CONNECT_TIMEOUT = 60) (EXPIRE_TIME = 5) (CONNECT_DATA =(SID = xe)))",
+            []
+        ],
+        "cluster": [
+            "(DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db)(PORT = 1521))(ADDRESS = (PROTOCOL = TCP)(HOST = db2)(PORT = 1521)) (LOAD_BALANCE = no) (FAILOVER = on) (CONNECT_TIMEOUT = 8) (RETRY_COUNT = 3) (RETRY_DELAY = 1) (TRANSPORT_CONNECT_TIMEOUT = 60) (EXPIRE_TIME = 5) (CONNECT_DATA = (SERVER = DEDICATED) (SERVICE_NAME = service)))",
+            []
+        ],
+        "page": [
+            "select /*+ FIRST_ROWS(2) */ \"ID\", \"EMAIL\" from \"USERS\" where \"NAME\" like ? COLLATE BINARY_CI order by \"ID\" asc offset 1 rows fetch next 2 rows only",
+            [
+                "A%"
+            ]
+        ],
+        "single": [
+            "select /*+ FIRST_ROWS(1) */ * from \"USERS\" where \"ID\" = ? offset 0 rows fetch next 1 rows only",
+            [
+                7
+            ]
+        ],
+        "offset": [
+            "select * from \"USERS\" order by \"ID\" desc offset 4 rows",
+            []
+        ],
+        "null": [
+            "select * from \"USERS\" where \"DELETED_AT\" is null and 1 = 1",
+            []
+        ],
+        "zero": [
+            "select /*+ FIRST_ROWS(0) */ * from \"USERS\" where 0 = 1 offset 0 rows fetch next 0 rows only",
+            []
+        ],
+        "alias": [
+            "select /*+ FIRST_ROWS(2) */ \"U\".\"ID\" as \"USER_ID\", \"U\".\"NAME\" from \"SALES\".\"USERS\" \"U\" where \"U\".\"ID\" in (?, ?) offset 0 rows fetch next 2 rows only",
+            [
+                2,
+                8
+            ]
+        ],
+        "date": [
+            "select * from \"USERS\" where trunc(\"CREATED_AT\") = to_date(?, 'YYYY-MM-DD') and TO_CHAR(\"CREATED_AT\", 'HH24:MI') >= ? and extract (year from \"UPDATED_AT\") = ?",
+            [
+                "2024-01-10",
+                "18:20",
+                2025
+            ]
+        ],
+        "regex": [
+            "select * from \"USERS\" where REGEXP_LIKE(\"NAME\", ?, 'i') and not REGEXP_LIKE(\"NAME\", ?)",
+            [
+                "a.*",
+                "b"
+            ]
+        ],
+        "group": [
+            "select \"ORG_ID\" from \"USERS\" group by \"ORG_ID\" having \"ORG_ID\" > ? order by \"ORG_ID\" asc",
+            [
+                1
+            ]
+        ],
+        "join": [
+            "select \"U\".\"ID\", \"O\".\"TOTAL\" from \"USERS\" \"U\" left join \"ORDERS\" \"O\" on \"U\".\"ID\" = \"O\".\"USER_ID\"",
+            []
+        ],
+        "or": [
+            "select * from \"USERS\" where \"ACTIVE\" = ? and (\"ID\" < ? or \"ID\" > ?)",
+            [
+                1,
+                5,
+                10
+            ]
+        ],
+        "lock": [
+            "select * from (select * from \"USERS\" where \"ID\" = ?) where rownum = 1 for update",
+            [
+                1
+            ]
+        ],
+        "union": [
+            "(select \"ID\" from \"USERS\" where \"ID\" < ?) union all (select \"ID\" from \"STAFF\") order by \"ID\" asc offset 2 rows fetch next 4 rows only",
+            [
+                2
+            ]
+        ],
+        "nullSafe": [
+            "select * from \"USERS\" where DECODE(\"A\", ?, 1, 0) = 1",
+            [
+                "x"
+            ]
+        ],
+        "text": [
+            "select * from \"USERS\" where CONTAINS(\"BODY\", ?, 1) > 0",
+            [
+                "sample"
+            ]
+        ],
+        "json": [
+            "select json_value(\"DATA\", '$.\"name\"') as \"NAME\" from \"USERS\" where json_exists(\"DATA\", '$.\"nested\".\"key\"') and (SELECT COUNT(*) FROM JSON_TABLE(\"DATA\", '$.\"items\"[*]' COLUMNS (val PATH '$')) ) > ?",
+            [
+                1
+            ]
+        ],
+        "contains": [
+            "select * from \"USERS\" where EXISTS (SELECT 1 FROM JSON_TABLE(\"DATA\", '$.items[*]' COLUMNS (value VARCHAR2(4000) PATH '$')) jt WHERE jt.value IN (?, ?) HAVING COUNT(DISTINCT jt.value) = 2)",
+            [
+                "a",
+                "b"
+            ]
+        ],
+        "vector": [
+            "select \"ID\", vector_distance(\"EMBEDDING\", to_vector(?), cosine) as \"DISTANCE\" from \"DOCS\" where vector_distance(\"EMBEDDING\", to_vector(?), cosine) <= ? order by vector_distance(\"EMBEDDING\", to_vector(?), cosine) asc",
+            [
+                "[1,2,3]",
+                "[4,5,6]",
+                0.5,
+                "[4,5,6]"
+            ]
+        ],
+        "insert": [
+            "insert into \"JOBS\" (\"ID\", \"NAME\") select ?, ? from dual union all select ?, ? from dual",
+            [
+                1,
+                "alpha",
+                2,
+                "beta"
+            ]
+        ],
+        "merge": [
+            "merge into \"JOBS\" using (select ? as \"ID\", ? as \"NAME\" from dual union all select ? as \"ID\", ? as \"NAME\" from dual) \"LARAVEL_SOURCE\" on (\"LARAVEL_SOURCE\".\"ID\" = \"JOBS\".\"ID\") when matched then update set \"NAME\" = \"LARAVEL_SOURCE\".\"NAME\" when not matched then insert (\"ID\", \"NAME\") values (\"LARAVEL_SOURCE\".\"ID\", \"LARAVEL_SOURCE\".\"NAME\")",
+            [
+                1,
+                "alpha",
+                2,
+                "beta"
+            ]
+        ],
+        "ignore": [
+            "merge into \"JOBS\" using (select ? as \"ID\", ? as \"NAME\" from dual union all select ? as \"ID\", ? as \"NAME\" from dual) \"LARAVEL_SOURCE\" on (\"LARAVEL_SOURCE\".\"ID\" = \"JOBS\".\"ID\" and \"LARAVEL_SOURCE\".\"NAME\" = \"JOBS\".\"NAME\") when not matched then insert (\"ID\", \"NAME\") values (\"LARAVEL_SOURCE\".\"ID\", \"LARAVEL_SOURCE\".\"NAME\")",
+            [
+                1,
+                "alpha",
+                2,
+                "beta"
+            ]
+        ],
+        "proc": [
+            "begin pkg.run(:id,:name,:cursor); end;",
+            []
+        ],
+        "ddl": [
+            "create table \"JOBS\" ( \"ID\" number(19,0) generated by default on null as identity, \"NAME\" varchar2(50) not null, \"SETTINGS\" json null, \"PAYLOAD\" blob null, constraint \"JOBS_ID_PK\" primary key ( \"ID\" ) )",
+            []
+        ],
+        "jsonUpdate": [
+            "update \"JOBS\" set \"SETTINGS\" = json_transform(\"SETTINGS\", SET '$.\"theme\"' = ? FORMAT JSON) where \"ID\" = ?",
+            [
+                "true",
+                7
+            ]
+        ]
+    },
+    "26ai": {
+        "sid": [
+            "(DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db)(PORT = 1521)) (CONNECT_TIMEOUT = 8) (RETRY_COUNT = 3) (RETRY_DELAY = 1) (TRANSPORT_CONNECT_TIMEOUT = 60) (EXPIRE_TIME = 5) (CONNECT_DATA =(SID = xe)))",
+            []
+        ],
+        "cluster": [
+            "(DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db)(PORT = 1521))(ADDRESS = (PROTOCOL = TCP)(HOST = db2)(PORT = 1521)) (LOAD_BALANCE = no) (FAILOVER = on) (CONNECT_TIMEOUT = 8) (RETRY_COUNT = 3) (RETRY_DELAY = 1) (TRANSPORT_CONNECT_TIMEOUT = 60) (EXPIRE_TIME = 5) (CONNECT_DATA = (SERVER = DEDICATED) (SERVICE_NAME = service)))",
+            []
+        ],
+        "page": [
+            "select /*+ FIRST_ROWS(2) */ \"ID\", \"EMAIL\" from \"USERS\" where \"NAME\" like ? COLLATE BINARY_CI order by \"ID\" asc offset 1 rows fetch next 2 rows only",
+            [
+                "A%"
+            ]
+        ],
+        "single": [
+            "select /*+ FIRST_ROWS(1) */ * from \"USERS\" where \"ID\" = ? offset 0 rows fetch next 1 rows only",
+            [
+                7
+            ]
+        ],
+        "offset": [
+            "select * from \"USERS\" order by \"ID\" desc offset 4 rows",
+            []
+        ],
+        "null": [
+            "select * from \"USERS\" where \"DELETED_AT\" is null and 1 = 1",
+            []
+        ],
+        "zero": [
+            "select /*+ FIRST_ROWS(0) */ * from \"USERS\" where 0 = 1 offset 0 rows fetch next 0 rows only",
+            []
+        ],
+        "alias": [
+            "select /*+ FIRST_ROWS(2) */ \"U\".\"ID\" as \"USER_ID\", \"U\".\"NAME\" from \"SALES\".\"USERS\" \"U\" where \"U\".\"ID\" in (?, ?) offset 0 rows fetch next 2 rows only",
+            [
+                2,
+                8
+            ]
+        ],
+        "date": [
+            "select * from \"USERS\" where trunc(\"CREATED_AT\") = to_date(?, 'YYYY-MM-DD') and TO_CHAR(\"CREATED_AT\", 'HH24:MI') >= ? and extract (year from \"UPDATED_AT\") = ?",
+            [
+                "2024-01-10",
+                "18:20",
+                2025
+            ]
+        ],
+        "regex": [
+            "select * from \"USERS\" where REGEXP_LIKE(\"NAME\", ?, 'i') and not REGEXP_LIKE(\"NAME\", ?)",
+            [
+                "a.*",
+                "b"
+            ]
+        ],
+        "group": [
+            "select \"ORG_ID\" from \"USERS\" group by \"ORG_ID\" having \"ORG_ID\" > ? order by \"ORG_ID\" asc",
+            [
+                1
+            ]
+        ],
+        "join": [
+            "select \"U\".\"ID\", \"O\".\"TOTAL\" from \"USERS\" \"U\" left join \"ORDERS\" \"O\" on \"U\".\"ID\" = \"O\".\"USER_ID\"",
+            []
+        ],
+        "or": [
+            "select * from \"USERS\" where \"ACTIVE\" = ? and (\"ID\" < ? or \"ID\" > ?)",
+            [
+                1,
+                5,
+                10
+            ]
+        ],
+        "lock": [
+            "select * from (select * from \"USERS\" where \"ID\" = ?) where rownum = 1 for update",
+            [
+                1
+            ]
+        ],
+        "union": [
+            "(select \"ID\" from \"USERS\" where \"ID\" < ?) union all (select \"ID\" from \"STAFF\") order by \"ID\" asc offset 2 rows fetch next 4 rows only",
+            [
+                2
+            ]
+        ],
+        "nullSafe": [
+            "select * from \"USERS\" where DECODE(\"A\", ?, 1, 0) = 1",
+            [
+                "x"
+            ]
+        ],
+        "text": [
+            "select * from \"USERS\" where CONTAINS(\"BODY\", ?, 1) > 0",
+            [
+                "sample"
+            ]
+        ],
+        "json": [
+            "select json_value(\"DATA\", '$.\"name\"') as \"NAME\" from \"USERS\" where json_exists(\"DATA\", '$.\"nested\".\"key\"') and (SELECT COUNT(*) FROM JSON_TABLE(\"DATA\", '$.\"items\"[*]' COLUMNS (val PATH '$')) ) > ?",
+            [
+                1
+            ]
+        ],
+        "contains": [
+            "select * from \"USERS\" where EXISTS (SELECT 1 FROM JSON_TABLE(\"DATA\", '$.items[*]' COLUMNS (value VARCHAR2(4000) PATH '$')) jt WHERE jt.value IN (?, ?) HAVING COUNT(DISTINCT jt.value) = 2)",
+            [
+                "a",
+                "b"
+            ]
+        ],
+        "vector": [
+            "select \"ID\", vector_distance(\"EMBEDDING\", to_vector(?), cosine) as \"DISTANCE\" from \"DOCS\" where vector_distance(\"EMBEDDING\", to_vector(?), cosine) <= ? order by vector_distance(\"EMBEDDING\", to_vector(?), cosine) asc",
+            [
+                "[1,2,3]",
+                "[4,5,6]",
+                0.5,
+                "[4,5,6]"
+            ]
+        ],
+        "insert": [
+            "insert into \"JOBS\" (\"ID\", \"NAME\") select ?, ? from dual union all select ?, ? from dual",
+            [
+                1,
+                "alpha",
+                2,
+                "beta"
+            ]
+        ],
+        "merge": [
+            "merge into \"JOBS\" using (select ? as \"ID\", ? as \"NAME\" from dual union all select ? as \"ID\", ? as \"NAME\" from dual) \"LARAVEL_SOURCE\" on (\"LARAVEL_SOURCE\".\"ID\" = \"JOBS\".\"ID\") when matched then update set \"NAME\" = \"LARAVEL_SOURCE\".\"NAME\" when not matched then insert (\"ID\", \"NAME\") values (\"LARAVEL_SOURCE\".\"ID\", \"LARAVEL_SOURCE\".\"NAME\")",
+            [
+                1,
+                "alpha",
+                2,
+                "beta"
+            ]
+        ],
+        "ignore": [
+            "merge into \"JOBS\" using (select ? as \"ID\", ? as \"NAME\" from dual union all select ? as \"ID\", ? as \"NAME\" from dual) \"LARAVEL_SOURCE\" on (\"LARAVEL_SOURCE\".\"ID\" = \"JOBS\".\"ID\" and \"LARAVEL_SOURCE\".\"NAME\" = \"JOBS\".\"NAME\") when not matched then insert (\"ID\", \"NAME\") values (\"LARAVEL_SOURCE\".\"ID\", \"LARAVEL_SOURCE\".\"NAME\")",
+            [
+                1,
+                "alpha",
+                2,
+                "beta"
+            ]
+        ],
+        "proc": [
+            "begin pkg.run(:id,:name,:cursor); end;",
+            []
+        ],
+        "ddl": [
+            "create table \"JOBS\" ( \"ID\" number(19,0) generated by default on null as identity, \"NAME\" varchar2(50) not null, \"SETTINGS\" json null, \"PAYLOAD\" blob null, constraint \"JOBS_ID_PK\" primary key ( \"ID\" ) )",
+            []
+        ],
+        "jsonUpdate": [
+            "update \"JOBS\" set \"SETTINGS\" = json_transform(\"SETTINGS\", SET '$.\"theme\"' = ? FORMAT JSON) where \"ID\" = ?",
+            [
+                "true",
+                7
+            ]
+        ]
+    }
+}

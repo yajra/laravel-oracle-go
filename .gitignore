@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+.idea/
+.DS_Store
+go.work
+go.work.sum
+*.test
+coverage.out
+__pycache__/

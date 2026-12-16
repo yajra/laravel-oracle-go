@@ -1,0 +1,116 @@
+package oracle_test
+
+import (
+	"encoding/json"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+
+	"go.yajrabox.com/oracle"
+)
+
+func TestPHPParity(t *testing.T) {
+	buf, err := os.ReadFile("testdata/php.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixtures map[string]map[string]json.RawMessage
+	if err = json.Unmarshal(buf, &fixtures); err != nil {
+		t.Fatal(err)
+	}
+	for version, cases := range fixtures {
+		t.Run(version, func(t *testing.T) {
+			c := oracle.DefaultConfig()
+			c.ServerVersion = version
+			c.Host, c.Database, c.ConnectTimeout, c.ExpireTime = "db", "xe", 8, 5
+			check := func(name, sql string, args []any, err error) {
+				t.Helper()
+				t.Run(name, func(t *testing.T) {
+					if err != nil {
+						t.Fatal(err)
+					}
+					if args == nil {
+						args = []any{}
+					}
+					var want, got any
+					if err := json.Unmarshal(cases[name], &want); err != nil {
+						t.Fatal(err)
+					}
+					data, err := json.Marshal([]any{sql, args})
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err = json.Unmarshal(data, &got); err != nil {
+						t.Fatal(err)
+					}
+					if !reflect.DeepEqual(got, want) {
+						t.Errorf("got %s\nwant %s", data, cases[name])
+					}
+				})
+				delete(cases, name)
+			}
+			dsn, err := c.DSN()
+			check("sid", dsn, nil, err)
+			cluster := c
+			cluster.Host, cluster.ServiceName, cluster.LoadBalance = "db, db2", "service", "no"
+			dsn, err = cluster.DSN()
+			check("cluster", dsn, nil, err)
+			users := c.Table("users")
+			queries := map[string]oracle.Query{
+				"page":     users.Select("id", "email").WhereLike("name", "A%").OrderBy("id").Offset(1).Limit(2),
+				"single":   users.WhereEq("id", 7).Limit(1),
+				"offset":   users.OrderByDesc("id").Offset(4),
+				"null":     users.WhereNull("deleted_at").WhereNotIn("id", []int{}),
+				"zero":     users.WhereIn("id", []int{}).Limit(0),
+				"alias":    c.Table("sales.users as u").Select("u.id as user_id", "u.name").WhereIn("u.id", []int{2, 8}).Limit(2),
+				"date":     users.WhereDate("created_at", "=", "2024-01-10").WhereTime("created_at", ">=", "18:20").WhereDatePart("year", "updated_at", "=", 2025),
+				"regex":    users.Where("name", "~*", "a.*").Where("name", "not regexp", "b"),
+				"group":    users.Select("org_id").GroupBy("org_id").Having("org_id", ">", 1).OrderBy("org_id"),
+				"join":     c.Table("users as u").Select("u.id", "o.total").LeftJoin("orders as o", "u.id", "=", "o.user_id"),
+				"or":       users.WhereEq("active", 1).WhereGroup(func(q oracle.Query) oracle.Query { return q.Where("id", "<", 5).OrWhere("id", ">", 10) }),
+				"lock":     users.WhereEq("id", 1).Limit(1).LockForUpdate(),
+				"union":    users.Select("id").Where("id", "<", 2).UnionAll(c.Table("staff").Select("id")).OrderBy("id").Limit(4).Offset(2),
+				"nullSafe": users.WhereNullSafeEquals("a", "x"),
+				"text":     users.WhereFullText("body", "sample"),
+			}
+			if version != "11g" {
+				queries["json"] = users.Select("data->name as name").WhereJSONContainsKey("data->nested->key").WhereJSONLength("data->items", ">", 1)
+				queries["contains"] = users.WhereJSONContains("data->items", []string{"a", "b"})
+			}
+			if version == "23ai" || version == "26ai" {
+				queries["vector"] = c.Table("docs").Select("id").SelectVectorDistance("embedding", []float64{1, 2, 3}, "distance").WhereVectorDistanceLessThan("embedding", []float64{4, 5, 6}, 0.5).OrderByVectorDistance("embedding", []float64{4, 5, 6})
+			}
+			for name, q := range queries {
+				sql, args, err := q.ToSQL()
+				check(name, sql, args, err)
+			}
+		})
+	}
+}
+
+func TestInChunks(t *testing.T) {
+	for _, n := range []int{1, 999, 1000, 1001, 2000, 5000} {
+		values := make([]int, n)
+		for i := range values {
+			values[i] = i + 1
+		}
+		q := oracle.DefaultConfig().Table("users").WhereEq("kind", "a")
+		for _, not := range []bool{false, true} {
+			sub, sep := q.WhereIn("id", values), " or "
+			if not {
+				sub, sep = q.WhereNotIn("id", values), " and "
+			}
+			sql, args, err := sub.ToSQL()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Count(sql, " in (") != (n+999)/1000 || len(args) != n+1 || args[0] != "a" || args[n] != n {
+				t.Fatalf("wrong split for %d values", n)
+			}
+			if n > 1000 && (!strings.Contains(sql, " and (") || !strings.Contains(sql, ")"+sep)) {
+				t.Fatalf("ungrouped list of %d", n)
+			}
+		}
+	}
+}

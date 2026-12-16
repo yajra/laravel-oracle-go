@@ -1,0 +1,179 @@
+package oracle
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"iter"
+	"strings"
+
+	"go.laravel.com/db"
+	"go.laravel.com/pagination"
+)
+
+func database(ctx context.Context) (*db.DB, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	conn := db.From(ctx)
+	if conn.Dialect() != Dialect {
+		return nil, errors.New("oracle: context does not carry an Oracle connection")
+	}
+	return conn, nil
+}
+
+// Get scans all results into structs (using db tags) or scalar values.
+func (q Query) Get[T any](ctx context.Context) ([]T, error) {
+	sql, args, err := q.ToSQL()
+	if err != nil {
+		return nil, err
+	}
+	conn, err := database(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return conn.Select[T](ctx, sql, args...)
+}
+
+func (q Query) First[T any](ctx context.Context) (T, error) {
+	var zero T
+	sql, args, err := q.Limit(1).ToSQL()
+	if err != nil {
+		return zero, err
+	}
+	conn, err := database(ctx)
+	if err != nil {
+		return zero, err
+	}
+	return conn.SelectOne[T](ctx, sql, args...)
+}
+func (q Query) Find[T any](ctx context.Context, id any) (T, error) {
+	return q.WhereEq("id", id).First[T](ctx)
+}
+func (q Query) Pluck[T any](ctx context.Context, column string) ([]T, error) {
+	return q.Select(column).Get[T](ctx)
+}
+
+func (q Query) Count(ctx context.Context) (int, error) {
+	q.lock = ""
+	if q.partition == "" && q.limit == nil && q.offset == nil {
+		q.orders = nil
+	}
+	sql, args, err := q.ToSQL()
+	if err != nil {
+		return 0, err
+	}
+	conn, err := database(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return conn.SelectOne[int](ctx, "select count(*) from ("+sql+")", args...)
+}
+func (q Query) Exists(ctx context.Context) (bool, error) {
+	q.orders = nil
+	q.lock = ""
+	q = q.Select().SelectRaw("1").WhereRaw("rownum = 1")
+	sql, args, err := q.ToSQL()
+	if err != nil {
+		return false, err
+	}
+	conn, err := database(ctx)
+	if err != nil {
+		return false, err
+	}
+	n, err := conn.SelectOne[int](ctx, "select case when exists ("+sql+") then 1 else 0 end from dual", args...)
+	return n == 1, err
+}
+
+func (q Query) Paginate[T any](ctx context.Context, page pagination.Page) (*pagination.Paginator[T], error) {
+	if q.partition != "" {
+		return nil, errors.New("oracle: paginate a group limit using FromSub")
+	}
+	q.limit, q.offset = nil, nil
+	total, err := q.Count(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items := []T{}
+	if offset := page.Offset(); offset < total {
+		items, err = q.Offset(offset).Limit(max(page.Size, 1)).Get[T](ctx)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return pagination.New(items, total, page), nil
+}
+func (q Query) SimplePaginate[T any](ctx context.Context, page pagination.Page) (*pagination.SimplePaginator[T], error) {
+	items, err := q.Offset(page.Offset()).Limit(max(page.Size, 1) + 1).Get[T](ctx)
+	if err != nil {
+		return nil, err
+	}
+	return pagination.NewSimple(items, page), nil
+}
+
+// Row preserves database/sql values with the lower-case labels of Laravel OCI8.
+type Row map[string]any
+
+func scanRows(rows *sql.Rows, yield func(Row, error) bool) {
+	defer rows.Close()
+	cols, err := rows.Columns()
+	if err != nil {
+		yield(nil, err)
+		return
+	}
+	values := make([]any, len(cols))
+	targets := make([]any, len(cols))
+	for i := range cols {
+		cols[i] = strings.ToLower(cols[i])
+		targets[i] = &values[i]
+	}
+	for rows.Next() {
+		if err := rows.Scan(targets...); err != nil {
+			yield(nil, err)
+			return
+		}
+		row := make(Row, len(cols))
+		for i, k := range cols {
+			row[k] = values[i]
+		}
+		if !yield(row, nil) {
+			return
+		}
+	}
+	if err := rows.Err(); err != nil {
+		yield(nil, err)
+	}
+}
+
+// Cursor closes its rows on early termination. Laravel buffers transaction
+// results so callers can safely issue another operation from the loop.
+func (q Query) Cursor(ctx context.Context) iter.Seq2[Row, error] {
+	return func(yield func(Row, error) bool) {
+		sql, args, err := q.ToSQL()
+		if err != nil {
+			yield(nil, err)
+			return
+		}
+		conn, err := database(ctx)
+		if err != nil {
+			yield(nil, err)
+			return
+		}
+		rows, err := conn.QueryContext(ctx, sql, args...)
+		if err != nil {
+			yield(nil, err)
+			return
+		}
+		scanRows(rows, yield)
+	}
+}
+func (q Query) Rows(ctx context.Context) ([]Row, error) {
+	result := []Row{}
+	for row, err := range q.Cursor(ctx) {
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, row)
+	}
+	return result, nil
+}

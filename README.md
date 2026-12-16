@@ -174,7 +174,8 @@ func createJobs(ctx context.Context) error {
 - `JSON` creates a CLOB on 11g, a checked CLOB from 12c through 19c, and native JSON from 21c. Use `options->theme` selectors or `json_serialize(options returning clob)` for text results. `Vector` and `VectorIndex` require 23ai or newer and use cosine distance.
 - `Geometry`, `Geography` and `SpatialIndex` use Oracle Spatial. Only the owner can register metadata. A subsequent index preserves existing SRID and bounds. `Drop`, `DropIfExists` and `DropColumns` remove the owner's corresponding entries after successful DDL. Select scalar spatial attributes or convert them to WKT.
 - Inspect objects using `Tables`, `Views`, `Types`, `Columns`, `Indexes` and `ForeignKeys`. `CreateSQL` and `AlterSQL` return the planned statements without connecting. Each statement can commit independently. On a later failure inspect the reported step before retrying.
-- `CreateSequence`, `NextValue`, `CurrentValue` and `DropSequence` expose sequences directly. Pair NEXTVAL and CURRVAL in the same transaction to guarantee the same Oracle session.
+- `CreateSequence`, `NextValue`, `CurrentValue` and `DropSequence` expose sequences directly. Pair NEXTVAL and CURRVAL in the same transaction to guarantee the same Oracle session. Use `CreateAutoIncrementTrigger(ctx, table, column, trigger, sequence)` with an existing sequence to fill a missing key on insert. `HasTrigger` and `DropTrigger` use the configured owner and prefix.
+- `WithoutForeignKeys(ctx, fn)` temporarily disables the login's enabled foreign keys and restores their validation modes even if the callback fails. A table prefix limits this to matching child tables. These changes affect every session. Use an isolated maintenance window and leave the data valid so Oracle can restore each constraint.
 
 ### Running migrations
 

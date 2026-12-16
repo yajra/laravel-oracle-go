@@ -474,3 +474,83 @@ func TestLiveCrossSchemaSpatial(t *testing.T) {
 		t.Fatalf("owner metadata %d: %v", n, err)
 	}
 }
+
+func TestLiveManualTrigger(t *testing.T) {
+	ctx := live(t)
+	c := oracle.From(ctx).Config()
+	c.Prefix = "tr_"
+	c.SchemaPrefix = c.Username
+	s := c.Schema()
+	name := table(t, ctx, s, func(b *oracle.Blueprint) {
+		b.BigInteger("code")
+		b.Primary("", "code")
+		b.String("name", 20)
+	})
+	seq, trigger := uniqueName(), uniqueName()
+	if err := s.CreateSequence(ctx, seq, oracle.SequenceOptions{Start: 13, Increment: 3}); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := s.DropSequence(ctx, seq); err != nil {
+			t.Error(err)
+		}
+	}()
+	if err := s.CreateAutoIncrementTrigger(ctx, name, "code", trigger, seq); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.HasTrigger(ctx, trigger); err != nil || !ok {
+		t.Fatalf("created: %v, %v", ok, err)
+	}
+	for _, row := range []struct {
+		values db.Values
+		want   int64
+	}{
+		{db.Values{"name": "fresh"}, 13},
+		{db.Values{"name": "manual", "code": 27}, 27},
+		{db.Values{"name": "next"}, 16},
+	} {
+		if id, err := c.Table(name).InsertGetID(ctx, row.values, "code"); err != nil || id != row.want {
+			t.Fatalf("key %d, want %d: %v", id, row.want, err)
+		}
+	}
+	for range 2 {
+		if err := s.DropTrigger(ctx, trigger); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ok, err := s.HasTrigger(ctx, trigger); err != nil || ok {
+		t.Fatalf("dropped: %v, %v", ok, err)
+	}
+	if ok, err := s.HasSequence(ctx, seq); err != nil || !ok {
+		t.Fatalf("sequence: %v, %v", ok, err)
+	}
+}
+
+func TestLiveTruncateCascade(t *testing.T) {
+	ctx := live(t)
+	c := oracle.From(ctx).Config()
+	s := c.Schema()
+	parent := table(t, ctx, s, func(b *oracle.Blueprint) { b.ID() })
+	child := table(t, ctx, s, func(b *oracle.Blueprint) {
+		b.BigInteger("parent_id")
+		b.Foreign("", "parent_id", parent, "id").CascadeOnDelete()
+	})
+	id, err := c.Table(parent).InsertGetID(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Table(child).Insert(ctx, db.Values{"parent_id": id}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Table(parent).Truncate(ctx, false); oracle.ErrorCode(err) != 2266 {
+		t.Fatalf("missing FK restriction: %v", err)
+	}
+	if err := c.Table(parent).Truncate(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{child, parent} {
+		if n, err := c.Table(name).Count(ctx); n != 0 || err != nil {
+			t.Fatalf("%s: %d, %v", name, n, err)
+		}
+	}
+}

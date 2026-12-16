@@ -264,6 +264,7 @@ func (s Schema) ForeignKeys(ctx context.Context, table string) ([]db.ForeignKeyI
 
 // WithoutForeignKeys temporarily disables the login user's enabled foreign
 // keys and attempts to restore exactly those constraints even after a failure.
+// When a table prefix is configured, only matching child tables are changed.
 func (s Schema) WithoutForeignKeys(ctx context.Context, fn func(context.Context) error) (err error) {
 	conn, err := database(ctx)
 	if err != nil {
@@ -272,18 +273,27 @@ func (s Schema) WithoutForeignKeys(ctx context.Context, fn func(context.Context)
 	if conn.InTransaction() {
 		return errors.New("oracle: cannot change constraints inside a transaction")
 	}
+	if fn == nil {
+		return errors.New("oracle: missing callback for WithoutForeignKeys")
+	}
+	var user, current string
+	if err := conn.Writer().QueryRowContext(ctx, "select user, sys_context('USERENV','CURRENT_SCHEMA') from dual").Scan(&user, &current); err != nil {
+		return err
+	}
+	if !s.ownsSchema(user, current) {
+		return errors.New("oracle: changing constraints requires the login's own application schema")
+	}
 	type key struct{ TableName, ConstraintName, Validated string }
 	keys, err := conn.Writer().Select[key](ctx, "select table_name,constraint_name,validated from user_constraints where constraint_type='R' and status='ENABLED' order by table_name,constraint_name")
 	if err != nil {
 		return err
 	}
-	user, err := conn.Writer().SelectOne[string](ctx, "select user from dual")
-	if err != nil {
-		return err
-	}
 	for _, k := range keys {
-		alter := "alter table " + qualified(user, k.TableName)
-		constraint := " constraint " + quote(k.ConstraintName)
+		if !strings.HasPrefix(k.TableName, strings.ToUpper(s.cfg.Prefix)) {
+			continue
+		}
+		alter := "alter table " + dictionaryObject(user, k.TableName)
+		constraint := " constraint " + dictionaryName(k.ConstraintName)
 		if err = executeDDL(ctx, alter+" disable"+constraint); err != nil {
 			return err
 		}

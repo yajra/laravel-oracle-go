@@ -192,3 +192,67 @@ func TestLiveOwnerDump(t *testing.T) {
 		t.Fatalf("imported table: %d, %v", n, err)
 	}
 }
+
+func TestLiveConstraintRestore(t *testing.T) {
+	ctx, c := resetSchema(t)
+	s := c.Schema()
+	t.Cleanup(func() {
+		if err := s.DropAllTables(ctx); err != nil {
+			t.Error(err)
+		}
+	})
+	for _, stmt := range []string{
+		"create table parents (id number primary key)",
+		`create table "Children" (id number, constraint "ParentLink" foreign key (id) references parents)`,
+		`create table app_children (id number, constraint "AppLink" foreign key (id) references parents enable novalidate)`,
+		`create table other_children (id number, constraint "OtherLink" foreign key (id) references parents disable)`,
+	} {
+		if _, err := db.Exec(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(ctx context.Context, name, expected string) {
+		t.Helper()
+		got, err := db.SelectOne[string](ctx, `select status||' '||validated from user_constraints where constraint_name=?`, name)
+		if err != nil || got != expected {
+			t.Fatalf("%s: %s, expected %s, %v", name, got, expected, err)
+		}
+	}
+	restored := func() {
+		check(ctx, "ParentLink", "ENABLED VALIDATED")
+		check(ctx, "AppLink", "ENABLED NOT VALIDATED")
+		check(ctx, "OtherLink", "DISABLED NOT VALIDATED")
+	}
+	restored()
+	stop := errors.New("failed maintenance")
+	child, cancel := context.WithCancel(ctx)
+	defer cancel()
+	err := s.WithoutForeignKeys(child, func(maintenance context.Context) error {
+		check(maintenance, "ParentLink", "DISABLED NOT VALIDATED")
+		check(maintenance, "AppLink", "DISABLED NOT VALIDATED")
+		cancel()
+		return stop
+	})
+	if !errors.Is(err, stop) {
+		t.Fatalf("canceled maintenance: %v", err)
+	}
+	restored()
+	filtered := c
+	filtered.Prefix = "app_"
+	if err := filtered.Schema().WithoutForeignKeys(ctx, func(maintenance context.Context) error {
+		check(maintenance, "ParentLink", "ENABLED VALIDATED")
+		check(maintenance, "AppLink", "DISABLED NOT VALIDATED")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	restored()
+	wrong := c
+	wrong.SchemaPrefix = "another_schema"
+	if err := wrong.Schema().WithoutForeignKeys(ctx, func(context.Context) error {
+		t.Fatal("wrong owner")
+		return nil
+	}); err == nil {
+		t.Fatal("expected foreign owner rejection")
+	}
+}

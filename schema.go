@@ -131,7 +131,7 @@ func (s Schema) compile(name string, define func(*Blueprint), create bool) ([]st
 		trg := s.cfg.serialObject(name, generated.name, "trg")
 		col := quote(generated.name)
 		opts := SequenceOptions{Start: generated.start, Increment: generated.step}
-		extra = append(extra, opts.sql(seq), "create trigger "+trg+" before insert on "+table+" for each row begin if :new."+col+" is null then select "+seq+".nextval into :new."+col+" from dual; end if; end;")
+		extra = append(extra, opts.sql(seq), incrementTrigger(table, col, trg, seq))
 	}
 	if len(cols) == 0 {
 		return extra, nil

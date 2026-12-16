@@ -68,6 +68,35 @@ func (s Schema) CurrentValue(ctx context.Context, name string) (int64, error) {
 	return n, err
 }
 
+func incrementTrigger(table, column, trigger, sequence string) string {
+	return "create trigger " + trigger + " before insert on " + table + " for each row begin if :new." + column + " is null then select " + sequence + ".nextval into :new." + column + " from dual; end if; end;"
+}
+
+// CreateAutoIncrementTrigger fills a null key from an existing sequence.
+// All object names use the same prefix and owner rules as CreateSequence.
+func (s Schema) CreateAutoIncrementTrigger(ctx context.Context, table, column, trigger, sequence string) error {
+	if table == "" || column == "" || trigger == "" || sequence == "" {
+		return errors.New("oracle: a trigger needs table, column, trigger and sequence names")
+	}
+	return executeDDL(ctx, incrementTrigger(s.cfg.object(table), quote(column), s.cfg.object(trigger), s.cfg.object(sequence)))
+}
+
+func (s Schema) HasTrigger(ctx context.Context, name string) (bool, error) {
+	return s.has(ctx, name, "select count(*) from all_triggers where owner=nvl(?,sys_context('USERENV','CURRENT_SCHEMA')) and trigger_name=?")
+}
+
+// DropTrigger is idempotent. Leave the associated sequence intact.
+func (s Schema) DropTrigger(ctx context.Context, name string) error {
+	if name == "" {
+		return errors.New("oracle: missing trigger name")
+	}
+	err := executeDDL(ctx, "drop trigger "+s.cfg.object(name))
+	if ErrorCode(err) == 4080 {
+		return nil
+	}
+	return err
+}
+
 // Only remove a generated sequence when the matching table trigger actually
 // depends on it. An unrelated sequence with the same conventional name survives.
 func (s Schema) autoSequence(ctx context.Context, conn *sql.Conn, table, physical string) (string, error) {

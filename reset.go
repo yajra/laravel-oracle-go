@@ -56,18 +56,27 @@ func (s Schema) reset(ctx context.Context, fn func(*sql.Conn, string) error) err
 		if err := conn.QueryRowContext(ctx, "select user, sys_context('USERENV','CURRENT_SCHEMA') from dual").Scan(&login, &current); err != nil {
 			return err
 		}
-		if login != current || login == "SYS" || login == "SYSTEM" || (s.cfg.Username != "" && !strings.EqualFold(s.cfg.Username, login)) || (s.cfg.SchemaPrefix != "" && !strings.EqualFold(s.cfg.SchemaPrefix, login)) {
+		if !s.ownsSchema(login, current) {
 			return errors.New("oracle: schema-wide drops require the login's own application schema")
 		}
 		return fn(conn, login)
 	})
 }
 
+func (s Schema) ownsSchema(login, current string) bool {
+	return login == current && login != "SYS" && login != "SYSTEM" &&
+		(s.cfg.Username == "" || strings.EqualFold(s.cfg.Username, login)) &&
+		(s.cfg.SchemaPrefix == "" || strings.EqualFold(s.cfg.SchemaPrefix, login))
+}
+
 // Dictionary names may have been created as quoted mixed-case identifiers.
 // Uppercasing them here could drop a different object with a similar name.
+func dictionaryName(name string) string {
+	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
+}
+
 func dictionaryObject(owner, name string) string {
-	escape := func(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
-	return escape(owner) + "." + escape(name)
+	return dictionaryName(owner) + "." + dictionaryName(name)
 }
 
 func objectNames(ctx context.Context, conn *sql.Conn, query string) ([]string, error) {

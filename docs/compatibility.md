@@ -1,6 +1,6 @@
 # Moving from Laravel OCI8 to Laravel for Go
 
-The reference is [yajra/laravel-oci8 at 033cbd6](https://github.com/yajra/laravel-oci8/tree/033cbd6b0cb4aba11f04101544e376ceeaab7ba1). The Go module targets [Laravel for Go v0.3.0](https://github.com/laravel/go-framework/tree/v0.3.0). Start with the [installation and application example](../README.md#installation).
+The reference is [yajra/laravel-oci8 at 033cbd6](https://github.com/yajra/laravel-oci8/tree/033cbd6b0cb4aba11f04101544e376ceeaab7ba1). The Go module targets [Laravel for Go](https://github.com/laravel/go-framework) v0.3.0 and v0.4.0. Start with the [installation and application example](../README.md#installation).
 
 ## Choosing an API
 

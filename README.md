@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/yajra/laravel-oracle-go/actions/workflows/ci.yml/badge.svg)](https://github.com/yajra/laravel-oracle-go/actions/workflows/ci.yml)
 
-Use Oracle as a default or named database in [Laravel for Go v0.3.0](https://github.com/laravel/go-framework/tree/v0.3.0). The module ports the Oracle behavior of [Laravel OCI8 at 033cbd6](https://github.com/yajra/laravel-oci8/tree/033cbd6b0cb4aba11f04101544e376ceeaab7ba1). Laravel owns the connection pools, transactions and query listeners. The `oci` adapter uses [godror](https://github.com/godror/godror) and Oracle Client.
+Use Oracle as a default or named database in [Laravel for Go](https://github.com/laravel/go-framework) v0.3.0 or v0.4.0. The module ports the Oracle behavior of [Laravel OCI8 at 033cbd6](https://github.com/yajra/laravel-oci8/tree/033cbd6b0cb4aba11f04101544e376ceeaab7ba1). Laravel owns the connection pools, transactions and query listeners. The `oci` adapter uses [godror](https://github.com/godror/godror) and Oracle Client.
 
 See the [Laravel OCI8 compatibility guide](docs/compatibility.md) for the corresponding Go calls, tested Oracle versions and differences that affect applications.
 
@@ -14,7 +14,9 @@ Use Go 1.27+, a C compiler, CGO and an Oracle Client or Instant Client library m
 go get go.yajrabox.com/oracle/oci@latest
 ```
 
-Until the first tag, Go selects a pseudo-version for a commit on `main`. For development, clone this repository and use the [example application](examples/laravel) with its local module replacement.
+If you use `oracle.Users` with Laravel v0.4, choose a release newer than v0.1.0 for password reset support.
+
+For development, clone this repository and use the [example application](examples/laravel) with its local module replacement.
 
 Add the following imports and registrations to `bootstrap/app.go`. Preserve the application's existing drivers, packages and configuration.
 
@@ -165,7 +167,7 @@ return files.Update(ctx, &doc, db.Values{"title": "Paid invoice"})
 
 ## Login and validation
 
-For a model implementing `auth.Authenticatable`, add the following provider to `laravel.Options`. Apply Laravel's `auth.Session[models.User]{}` middleware to the web group and sign in with `auth.Attempt`. The provider looks up the account on the writer by email, ignoring case. Laravel verifies and upgrades the password hash.
+For a model implementing `auth.Authenticatable`, add the following provider to `laravel.Options`. Apply Laravel's `auth.Session[models.User]{}` middleware to the web group and sign in with `auth.Attempt`. The provider looks up the account on the writer by email, ignoring case. Laravel verifies and upgrades the password hash. Set `Username` to sign in with another column. Laravel v0.4 password resets always use the `email` column.
 
 ```go
 Users: []laravel.UserProvider{

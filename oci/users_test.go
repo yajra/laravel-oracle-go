@@ -87,6 +87,13 @@ func TestLiveAuth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	byName := oracle.Users[user]{Table: name, Username: "name"}
+	if account, err := byName.FindByEmail(ctx, "jane@EXAMPLE.COM"); err != nil || account == nil || account.ID != id {
+		t.Fatalf("password reset by email: %v", err)
+	}
+	if account, err := byName.FindByEmail(ctx, "Jane Doe"); err != nil || account != nil {
+		t.Fatalf("password reset matched a username: %v", err)
+	}
 	for _, credentials := range []db.Values{nil, {"Password": "ignored"}, {"email": "missing"}, {"name": "Wrong name", "email": "jane@example.com"}} {
 		if got, err := users.RetrieveByCredentials(ctx, credentials); err != nil || got != nil {
 			t.Fatalf("unexpected account: %v", err)

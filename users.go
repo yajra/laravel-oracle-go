@@ -40,6 +40,11 @@ func (p Users[U]) FindForLogin(ctx context.Context, login string) (*U, error) {
 	return p.RetrieveByCredentials(ctx, Values{cmp.Or(p.Username, "email"): login})
 }
 
+// FindByEmail finds the account for a password reset, independent of Username.
+func (p Users[U]) FindByEmail(ctx context.Context, email string) (*U, error) {
+	return p.RetrieveByCredentials(ctx, Values{"email": email})
+}
+
 // RetrieveByCredentials matches every non-password credential without
 // regard to case. Supply application-defined field names. Empty credentials
 // and password-only input cannot select an arbitrary account.

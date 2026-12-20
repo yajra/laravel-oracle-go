@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"reflect"
 	"strings"
 
 	"go.laravel.com/db"
@@ -42,6 +43,17 @@ func (q Query) Get[T any](ctx context.Context) ([]T, error) {
 	if err != nil {
 		return nil, err
 	}
+	if plan := readerPlanFor[T](); plan != nil {
+		rows := reflect.New(reflect.SliceOf(plan.target))
+		if err := conn.SelectInto(stmt.context(ctx), rows.Interface(), stmt.sql, stmt.args...); err != nil {
+			return nil, err
+		}
+		items := make([]T, rows.Elem().Len())
+		for i := range items {
+			plan.assign(reflect.ValueOf(&items[i]).Elem(), rows.Elem().Index(i))
+		}
+		return items, nil
+	}
 	return conn.Select[T](stmt.context(ctx), stmt.sql, stmt.args...)
 }
 
@@ -54,6 +66,15 @@ func (q Query) First[T any](ctx context.Context) (T, error) {
 	conn, err := database(ctx)
 	if err != nil {
 		return zero, err
+	}
+	if plan := readerPlanFor[T](); plan != nil {
+		row := reflect.New(plan.target)
+		if err := conn.SelectOneInto(stmt.context(ctx), row.Interface(), stmt.sql, stmt.args...); err != nil {
+			return zero, err
+		}
+		var result T
+		plan.assign(reflect.ValueOf(&result).Elem(), row.Elem())
+		return result, nil
 	}
 	return conn.SelectOne[T](stmt.context(ctx), stmt.sql, stmt.args...)
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"reflect"
 	"slices"
@@ -48,6 +49,8 @@ func bind(value any) fragment {
 	switch v := value.(type) {
 	case db.Expr:
 		return expr(v.SQL, v.Args...)
+	case io.Reader:
+		return expr("?", streamInput(v))
 	case bool:
 		return expr("?", boolInt(v))
 	}
@@ -72,6 +75,36 @@ func (q Query) target() error {
 	return nil
 }
 
+// Determine UNION ALL types before emitting any row. A NULL may precede
+// the first BLOB and must keep its original bind position.
+func prepareBatch(rows []Values) ([]Values, map[string]string) {
+	types := make(map[string]string)
+	prepared := make([]Values, len(rows))
+	for i, row := range rows {
+		row = resolveValues(row)
+		prepared[i] = row
+		copied := false
+		for k, value := range row {
+			if r, ok := value.(io.Reader); ok {
+				if !copied {
+					prepared[i] = maps.Clone(row)
+					copied = true
+				}
+				value = streamInput(r)
+				prepared[i][k] = value
+			}
+			if input, ok := value.(lobInput); ok {
+				if input.clob {
+					types[k] = "to_clob(?)"
+				} else {
+					types[k] = "to_blob(?)"
+				}
+			}
+		}
+	}
+	return prepared, types
+}
+
 func (q Query) batch(rows []Values, merge bool) ([]string, fragment, error) {
 	if err := q.target(); err != nil {
 		return nil, fragment{}, err
@@ -81,8 +114,13 @@ func (q Query) batch(rows []Values, merge bool) ([]string, fragment, error) {
 	}
 	var keys []string
 	var parts []fragment
+	var types map[string]string
+	if len(rows) > 1 {
+		rows, types = prepareBatch(rows)
+	} else {
+		rows = []Values{resolveValues(rows[0])}
+	}
 	for i, row := range rows {
-		row = resolveValues(row)
 		if i == 0 {
 			if len(row) == 0 {
 				return nil, fragment{}, errors.New("oracle: empty batch or row")
@@ -99,6 +137,9 @@ func (q Query) batch(rows []Values, merge bool) ([]string, fragment, error) {
 				return nil, fragment{}, fmt.Errorf("oracle: missing %q in row %d", k, i)
 			}
 			item := bind(value)
+			if value == nil && types[k] != "" {
+				item.sql = types[k]
+			}
 			if merge {
 				item.sql += " as " + quote(k)
 			}

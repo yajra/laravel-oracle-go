@@ -223,11 +223,6 @@ func isTimestamp(t reflect.Type) bool {
 	return t == reflect.TypeFor[time.Time]() || t == reflect.TypeFor[*time.Time]()
 }
 
-type lobInput struct {
-	reader io.Reader
-	clob   bool
-}
-
 // Turn tagged fields into single-use LOB inputs after hooks have run. Empty
 // LOBs and NULL have distinct Oracle values, unlike empty VARCHAR2 strings.
 func (s modelMapping) bind(values Values) error {
@@ -242,9 +237,13 @@ func (s modelMapping) bind(values Values) error {
 		opts := s.options(f)
 		switch {
 		case slices.Contains(opts, "blob"):
+			if r, ok := value.(io.Reader); ok {
+				values[f.Column] = streamInput(r)
+				continue
+			}
 			data, ok := value.([]byte)
 			if !ok {
-				return fmt.Errorf("oracle: %s needs []byte for a blob", f.Column)
+				return fmt.Errorf("oracle: %s needs []byte or io.Reader for a blob", f.Column)
 			}
 			switch {
 			case data == nil:

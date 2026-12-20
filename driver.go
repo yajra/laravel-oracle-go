@@ -217,10 +217,13 @@ type statement struct {
 }
 
 func (s *statement) CheckNamedValue(v *driver.NamedValue) error {
+	if r, ok := v.Value.(io.Reader); ok && s.adapter != nil {
+		v.Value = streamInput(r)
+	}
 	if lob, ok := v.Value.(lobInput); ok {
 		binder, ok := s.adapter.(interface{ BindLOB(io.Reader, bool) any })
 		if !ok {
-			return errors.New("oracle: connector does not support model LOB bindings")
+			return errors.New("oracle: connector does not support LOB bindings")
 		}
 		v.Value = binder.BindLOB(lob.reader, lob.clob)
 	}
@@ -242,7 +245,9 @@ func positional(args []driver.NamedValue) ([]driver.Value, error) {
 	}
 	return values, nil
 }
-func (s *statement) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
+func (s *statement) ExecContext(ctx context.Context, args []driver.NamedValue) (result driver.Result, err error) {
+	offsets := streamOffsets(args)
+	defer func() { err = restoreStreams(offsets, err) }()
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -281,7 +286,9 @@ func (s *statement) ExecContext(ctx context.Context, args []driver.NamedValue) (
 	}
 	return s.Exec(values)
 }
-func (s *statement) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
+func (s *statement) QueryContext(ctx context.Context, args []driver.NamedValue) (result driver.Rows, err error) {
+	offsets := streamOffsets(args)
+	defer func() { err = restoreStreams(offsets, err) }()
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -291,7 +298,6 @@ func (s *statement) QueryContext(ctx context.Context, args []driver.NamedValue) 
 		}
 	}
 	var rows driver.Rows
-	var err error
 	if st, ok := s.Stmt.(driver.StmtQueryContext); ok {
 		rows, err = st.QueryContext(ctx, args)
 	} else {

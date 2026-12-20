@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"io"
 	"os"
 	"reflect"
 	"strings"
@@ -75,6 +76,58 @@ type document struct {
 }
 
 var errRejected = errors.New("rejected by hook")
+
+func TestLiveReaderModelLifecycle(t *testing.T) {
+	ctx := live(t)
+	name := table(t, ctx, oracle.From(ctx).Schema(), func(b *oracle.Blueprint) {
+		b.ID("id")
+		b.Binary("payload").Nullable()
+		b.Binary("preview").Nullable()
+	})
+	type file struct {
+		ID      int64
+		Body    io.Reader `db:"payload,blob"`
+		Preview []byte    `db:",blob"`
+	}
+	files := oracle.Model[file]{Table: name}
+	record := file{Body: strings.NewReader("first"), Preview: []byte{1, 2}}
+	check := func(row file, want string) {
+		t.Helper()
+		if row.Body == nil || !bytes.Equal(row.Preview, []byte{1, 2}) {
+			t.Fatalf("unexpected fields: %#v", row)
+		}
+		data, err := io.ReadAll(row.Body)
+		if err != nil || string(data) != want {
+			t.Fatalf("reader returned %q: %v", data, err)
+		}
+	}
+	if err := files.Create(ctx, &record); err != nil {
+		t.Fatal(err)
+	}
+	check(record, "first")
+	record.Body = bytes.NewReader([]byte("second"))
+	if err := files.Save(ctx, &record); err != nil {
+		t.Fatal(err)
+	}
+	check(record, "second")
+	rows, err := files.Query(ctx).Get[file](ctx)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("get: %d rows, %v", len(rows), err)
+	}
+	check(rows[0], "second")
+	if err := files.Update(ctx, &record, db.Values{"payload": []byte{}}); err != nil {
+		t.Fatal(err)
+	}
+	check(record, "")
+	record.Body = nil
+	if err := files.Save(ctx, &record); err != nil {
+		t.Fatal(err)
+	}
+	found, err := files.Find(ctx, record.ID)
+	if err != nil || found.Body != nil || record.Body != nil {
+		t.Fatalf("NULL blob: %#v, %v", found, err)
+	}
+}
 
 func (d *document) Creating(ctx context.Context) error {
 	if !db.InTransaction(ctx) || d.Title == "reject" {

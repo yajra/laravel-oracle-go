@@ -133,3 +133,18 @@ func TestInvalidPartition(t *testing.T) {
 		}
 	}
 }
+
+func TestBlobStreamingConfig(t *testing.T) {
+	c := oracle.FromEnv(config.NewEnv(map[string]string{"DB_BLOB_AS_STREAM": "true", "DB_TNS": "test"}))
+	if !c.BlobAsStream || oracle.DefaultConfig().BlobAsStream {
+		t.Fatal("stream option must be opt-in")
+	}
+	raw, err := c.URL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := oracle.ParseURL(raw)
+	if err != nil || !got.BlobAsStream {
+		t.Fatalf("stream setting lost: %v", err)
+	}
+}

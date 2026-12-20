@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/yajra/laravel-oracle-go/actions/workflows/ci.yml/badge.svg)](https://github.com/yajra/laravel-oracle-go/actions/workflows/ci.yml)
 
-Use Oracle as a default or named database in [Laravel for Go](https://github.com/laravel/go-framework) v0.3.0 or v0.4.0. The module ports the Oracle behavior of [Laravel OCI8 at 033cbd6](https://github.com/yajra/laravel-oci8/tree/033cbd6b0cb4aba11f04101544e376ceeaab7ba1). Laravel owns the connection pools, transactions and query listeners. The `oci` adapter uses [godror](https://github.com/godror/godror) and Oracle Client.
+Use Oracle as a default or named database in [Laravel for Go](https://github.com/laravel/go-framework) v0.3.0 or v0.4.0. The module ports the Oracle behavior of [Laravel OCI8 13.17.1](https://github.com/yajra/laravel-oci8/tree/6312651883e6203bf572981cc9458bc350185db4). Laravel owns the connection pools, transactions and query listeners. The `oci` adapter uses [godror](https://github.com/godror/godror) and Oracle Client.
 
 See the [Laravel OCI8 compatibility guide](docs/compatibility.md) for the corresponding Go calls, tested Oracle versions and differences that affect applications.
 
@@ -127,7 +127,9 @@ err := db.Transaction(ctx, func(tx context.Context) error {
 - `Insert` accepts multiple rows with matching keys. `InsertGetID` uses `RETURNING INTO`. `Upsert` uses `MERGE` and excludes match keys from updates. `InsertOrIgnore` matches all columns except for the cache table, where it matches the key.
 - `Increment` and `Decrement` accept Laravel number types. `IncrementEach(ctx, map[string]int{"votes": 2, "score": 3}, nil)` updates both columns in one statement. `DecrementEach` uses the same arguments. Pass `db.Values` as the last argument for additional assignments.
 - `Update` accepts bound values, `db.Raw` expressions and a single JSON path per column on servers supporting JSON_TRANSFORM. Use `UpdateFrom` to copy values from joined rows. `Delete` and `Update` act on every matching row. A non-joined mutation ignores limit and offset.
-- Bind a new `oci.Clob(text)` or `oci.Blob(data)` per write. Read into strings or byte slices. Use `Cursor(ctx)` to iterate rows with lowercase field names or `Get[T](ctx)` for typed results. The adapter keeps Oracle NUMBER values as decimal text in untyped rows. Typed results scan to the requested type. SQL NULL stays nil, including empty VARCHAR2 strings. Empty CLOBs and BLOBs remain an empty string and a non-nil empty byte slice. Use pointers or `sql.Null*` to scan nullable fields.
+- Bind an `io.Reader` for a BLOB, including on inserts with generated keys, updates and batch writes. The adapter reads from the current offset. Use a fresh reader for each value and close your own files. On a connection retry, a seekable stream returns to its original offset. A non-seekable stream prevents replay. The helpers `oci.Clob(text)` and `oci.Blob(data)` are still available.
+- By default, read into strings or byte slices. Use `Cursor(ctx)` to iterate rows with lowercase field names or `Get[T](ctx)` for typed results. The adapter keeps Oracle NUMBER values as decimal text in untyped rows. Typed results scan to the requested type. SQL NULL stays nil, including empty VARCHAR2 strings. Empty CLOBs and BLOBs remain an empty string and a non-nil empty byte slice. Use pointers or `sql.Null*` to scan nullable fields.
+- Set `DB_BLOB_AS_STREAM=true` or `blob_as_stream=true` in the connection URL to receive a seekable `io.ReadSeekCloser` for each non-null BLOB. Use `Rows` or `Cursor` and close each stream when done. Temporary files keep memory bounded and allow reads after the database cursor closes. Allow enough temporary disk space for the open streams.
 - For stored routines, supply `database/sql` named binds in declaration order. `oracle.CallCursor` appends a SYS_REFCURSOR output and returns the materialized rows. Function results and procedure outputs are typed.
 
 ```go
@@ -162,7 +164,7 @@ return files.Update(ctx, &doc, db.Values{"title": "Paid invoice"})
 - `Find(ctx, id)` returns a typed row. `Query(ctx)` selects the model's mapped columns for further filtering. `Save` writes the whole model except its key and creation time. `Update` accepts named changes, including `validation.Sometimes` form values. An omitted value leaves the column alone. Use `crypt.NewEncrypted(value)` when updating a Laravel encrypted field.
 - For reads through an existing Oracle database link, use `Table: "users@remote"`. `QualifiedKeyName()` returns `users.id@remote` and an error value. Pass the key to `Select`, `Where` or `OrderBy`. With a table alias, use the alias as the qualifier. Keep table and link names in trusted application code.
 - `Delete` permanently deletes by primary key. Hooks can veto writes. Listeners for `model.Created[T]`, `model.Updated[T]` and `model.Deleted[T]` follow Laravel's transaction rules. A rollback discards deferred listeners.
-- `db:",blob"` supports `[]byte` and `db:",clob"` supports `string` or `*string` with the godror adapter. Use a nil slice or nil pointer for SQL NULL. The adapter preserves non-nil empty LOBs.
+- Declare a `db:",blob"` model field as `[]byte` or `io.Reader`. With the default settings, reader fields reload as independent in-memory readers. SQL NULL becomes a nil reader and an empty BLOB returns a non-nil reader at EOF. With streaming enabled, close the returned `io.ReadSeekCloser` after use. The godror adapter supports `string` or `*string` for `db:",clob"`.
 - Model operations use the Oracle builder. Use explicit queries for relationships and soft deletes. Laravel's built-in `model.Query` and `model.Create` continue using the framework's own SQL generators.
 
 ## Login and validation

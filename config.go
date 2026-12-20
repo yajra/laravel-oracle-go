@@ -30,7 +30,7 @@ type Config struct {
 	ConnectTimeout, RetryCount, RetryDelay, TransportConnectTimeout, ExpireTime int
 	MaxNameLen                                                                  int
 	SessionVars, Session                                                        map[string]string
-	SkipSessionVars, ExternalAuth                                               bool
+	SkipSessionVars, ExternalAuth, BlobAsStream                                 bool
 	LibDir                                                                      string
 }
 
@@ -81,6 +81,7 @@ func FromEnv(e *config.Env) Config {
 	c.TransportConnectTimeout = e.Int("DB_TRANSPORT_CONNECT_TIMEOUT", c.TransportConnectTimeout)
 	c.ExpireTime = e.Int("DB_EXPIRE_TIME", 0)
 	c.MaxNameLen = e.Int("ORA_MAX_NAME_LEN", c.MaxNameLen)
+	c.BlobAsStream = e.Bool("DB_BLOB_AS_STREAM", false)
 	c.LibDir = e.String("OCI_LIB_DIR", "")
 	return c
 }
@@ -258,6 +259,9 @@ func (c Config) URL() (string, error) {
 	if c.SkipSessionVars {
 		q.Set("skip_session_vars", "true")
 	}
+	if c.BlobAsStream {
+		q.Set("blob_as_stream", "true")
+	}
 	if c.ExternalAuth {
 		q.Set("external_auth", "true")
 	}
@@ -316,6 +320,8 @@ func (c Config) withURL(raw string) (Config, error) {
 			*strs[k] = v
 		case ints[k] != nil:
 			*ints[k], err = strconv.Atoi(v)
+		case k == "blob_as_stream":
+			c.BlobAsStream, err = strconv.ParseBool(v)
 		case k == "external_auth":
 			c.ExternalAuth, err = strconv.ParseBool(v)
 		case k == "skip_session_vars":

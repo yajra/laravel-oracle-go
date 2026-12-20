@@ -2,6 +2,7 @@ package oracle_test
 
 import (
 	"database/sql"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -48,5 +49,45 @@ func TestUpdateBindingOrder(t *testing.T) {
 	sql, args, err = c.Table("cache").InsertOrIgnoreSQL(db.Values{"key": "k", "value": "v"})
 	if err != nil || strings.Contains(sql, "\"LARAVEL_SOURCE\".\"VALUE\" =") || !reflect.DeepEqual(args, []any{"k", "v"}) {
 		t.Fatalf("%s %#v: %v", sql, args, err)
+	}
+}
+
+func TestNullableBlobBatches(t *testing.T) {
+	q := oracle.DefaultConfig().Table("files")
+	var absent *strings.Reader
+	query, args, err := q.InsertSQL(db.Values{"payload": absent}, db.Values{"payload": strings.NewReader("file")})
+	if err != nil || !strings.Contains(query, "to_blob(?)") || len(args) != 2 || args[0] != nil {
+		t.Fatalf("typed nil reader: %s %#v: %v", query, args, err)
+	}
+	for _, reverse := range []bool{false, true} {
+		reader := strings.NewReader("private contents")
+		rows := []db.Values{{"id": 1, "payload": nil, "title": nil}, {"id": 2, "payload": reader, "title": "document"}}
+		if reverse {
+			rows[0], rows[1] = rows[1], rows[0]
+		}
+		for _, merge := range []bool{false, true} {
+			var query string
+			var args []any
+			var err error
+			if merge {
+				query, args, err = q.UpsertSQL(rows, []string{"id"}, nil)
+			} else {
+				query, args, err = q.InsertSQL(rows...)
+			}
+			want := "to_blob(?)"
+			if merge {
+				want += " as \"PAYLOAD\""
+			}
+			if err != nil || strings.Count(query, "to_blob(") != 1 || !strings.Contains(query, want) {
+				t.Fatalf("%s: %v", query, err)
+			}
+			null, stream := 1, 4
+			if reverse {
+				null, stream = stream, null
+			}
+			if len(args) != 6 || args[null] != nil || fmt.Sprint(args[stream]) != "[LOB]" || reader.Len() != len("private contents") {
+				t.Fatalf("unexpected binds %#v", args)
+			}
+		}
 	}
 }

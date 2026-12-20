@@ -1,6 +1,6 @@
 # Moving from Laravel OCI8 to Laravel for Go
 
-The reference is [yajra/laravel-oci8 at 033cbd6](https://github.com/yajra/laravel-oci8/tree/033cbd6b0cb4aba11f04101544e376ceeaab7ba1). The Go module targets [Laravel for Go](https://github.com/laravel/go-framework) v0.3.0 and v0.4.0. Start with the [installation and application example](../README.md#installation).
+The reference is [yajra/laravel-oci8 13.17.1](https://github.com/yajra/laravel-oci8/tree/6312651883e6203bf572981cc9458bc350185db4). The Go module targets [Laravel for Go](https://github.com/laravel/go-framework) v0.3.0 and v0.4.0. Start with the [installation and application example](../README.md#installation).
 
 ## Choosing an API
 
@@ -13,6 +13,7 @@ In this table, `svc` is `oracle.From(ctx)`, `q` is `svc.Table("jobs")` and `s` i
 | `DB::table()`, `whereIn`, joins, subqueries and predicates | `q.WhereIn(...)`, `q.JoinSub(...)`, `q.WhereExists(...)`, `q.ToSQL()` | [Generated SQL and ordered binds](../parity_test.go), [live reads](../oci/read_test.go) |
 | `get`, `first`, `pluck`, `cursor`, `paginate` | `q.Get[T](ctx)`, `First[T]`, `Pluck[T]`, `Cursor`, `Paginate[T]`, `SimplePaginate[T]` | [Pagination, aliases, locks and nulls](../oci/read_test.go) |
 | `insertGetId`, `upsert`, `updateFrom`, `insertUsing` | `q.InsertGetID`, `q.Upsert`, `q.UpdateFrom`, `q.InsertUsing` | [Writes and transactions](../oci/write_test.go), [insert-select](../oci/read_test.go) |
+| BLOB resources and `DB_BLOB_AS_STREAM` | Pass an `io.Reader` for each BLOB. Use `nil` for SQL NULL anywhere in a batch. With streaming enabled, close the returned streams after use. | [Batch SQL](../write_test.go), [live BLOB round trip](../oci/write_test.go) |
 | `OracleEloquent`, `$sequence`, `$binaries` | `oracle.Model[T]`, its `Sequence` field and the `blob` and `clob` options on Go's `db` tag | [Model hooks, keys, timestamps and events](../oci/model_test.go), [PHP round trip](../oci/php_test.go) |
 | `getQualifiedKeyName()` on `users@remote` | `Model.QualifiedKeyName()` returns `users.id@remote`. Model queries accept a table with a database link. | [PHP key comparison](../parity_test.go), [linked reads, joins and pagination](../oci/model_test.go) |
 | `executeFunction`, `executeProcedure`, `executeProcedureWithCursor` | `oracle.Function[T]`, `oracle.Call`, `oracle.CallCursor` with `sql.Named` and `sql.Out` | [Stored routines and cursor outputs](../oci/write_test.go) |
@@ -35,7 +36,7 @@ In this table, `svc` is `oracle.From(ctx)`, `q` is `svc.Table("jobs")` and `s` i
 
 ## Reproduce the comparison
 
-The default Go tests read [PHP-generated fixtures](../testdata/php.json). To compare the fixtures with the original package, use a separate checkout of the linked PHP revision with Laravel 13 and its Composer development dependencies installed.
+The default Go tests read [PHP-generated fixtures](../testdata/php.json) captured at [033cbd6](https://github.com/yajra/laravel-oci8/tree/033cbd6b0cb4aba11f04101544e376ceeaab7ba1). To reproduce those fixtures, use a separate checkout of that PHP revision with Laravel 13 and its Composer development dependencies installed.
 
 ```sh
 export GOWORK=off
